@@ -1,0 +1,105 @@
+# Inventario App – Grupo 2
+
+App de escritorio para pequeños negocios: guarda su información, controla inventarios, movimientos de stock y genera reportes. Proyecto final de Programación I (ITLA).
+
+**Tecnologías:** Python 3, Tkinter / CustomTkinter, SQLite.
+
+## Cómo correrlo
+
+```bash
+pip install -r requirements.txt
+python main.py
+```
+
+## Equipo y reparto
+
+| # | Integrante | Archivo | Qué hace |
+|---|-----------|---------|----------|
+| 1 | Cristian Roa | `database.py` | Crea las tablas y hace el CRUD con SQLite. Todos dependen de esta parte. |
+| 2 | Abner | `productos.py` | Agregar, editar, eliminar y buscar productos, con categorías y validaciones (precio, stock, campos vacíos). |
+| 3 | Marcos Díaz | `movimientos.py` + `main.py` | Entradas y salidas de stock, historial y alertas de stock bajo. Además integra todo en `main.py` (ventana principal, menú y navegación). |
+| 4 | Argelis | `usuarios.py` | Inicio de sesión, roles (admin/empleado) y contraseñas con hash. |
+| 5 | Wilcely | `reportes.py` | Dashboard, exportar a CSV/PDF, gráficos simples y filtros. |
+
+## Reglas para que todo encaje
+
+1. **Cada quien edita solo su archivo.** Solo Marcos toca `main.py`. Así casi no hay conflictos en Git.
+2. **Cada pantalla es una clase** que recibe el contenedor y el usuario activo:
+
+   ```python
+   import customtkinter as ctk
+
+   class ProductosFrame(ctk.CTkFrame):
+       def __init__(self, parent, usuario):
+           super().__init__(parent)
+           self.usuario = usuario
+   ```
+
+   Nombres de las clases: `LoginFrame` (usuarios.py), `ProductosFrame` (productos.py), `MovimientosFrame` (movimientos.py), `ReportesFrame` (reportes.py).
+3. **Nadie usa SQL fuera de `database.py`.** Los demás llaman a sus funciones.
+4. **`usuario`** es un diccionario con `id`, `nombre` y `rol` (`"admin"` o `"empleado"`).
+5. Nombres de funciones y variables en español, minúsculas con guion bajo (`agregar_producto`).
+6. La base de datos (`inventario.db`) **no se sube a GitHub**.
+
+## Funciones que ofrece `database.py` (Cristian: confirma o ajusta)
+
+```
+crear_tablas()
+agregar_producto(nombre, categoria, precio, stock, stock_minimo)
+editar_producto(id, nombre, categoria, precio, stock, stock_minimo)
+eliminar_producto(id)
+obtener_producto(id)
+listar_productos(texto_busqueda=None)
+actualizar_stock(id, nuevo_stock)
+registrar_movimiento(producto_id, tipo, cantidad, usuario_id, nota)
+listar_movimientos(producto_id=None, tipo=None)
+crear_usuario(nombre, contrasena_hash, rol)
+obtener_usuario(nombre)
+```
+
+## Tablas
+
+- `productos`: id, nombre, categoria, precio, stock, stock_minimo
+- `movimientos`: id, producto_id, tipo (entrada/salida), cantidad, fecha, usuario_id, nota
+- `usuarios`: id, nombre, contrasena_hash, rol
+
+## Fases
+
+1. **Fase 0, repo y acuerdos:** Marcos crea el repo, sube los archivos base y este README.
+2. **Fase 1, base de datos:** Cristian entrega `database.py` con tablas, CRUD y datos de prueba.
+3. **Fase 2, módulos en paralelo:** cada quien trabaja su archivo en su propia rama.
+4. **Fase 3, integración:** Marcos une todo en `main.py` y hace los merges.
+5. **Fase 4, pulido:** pruebas con todo junto, corrección de errores y preparación de la presentación.
+
+## Guía rápida de Git
+
+Primera vez (cada integrante):
+
+```bash
+git clone <URL-del-repo>
+cd inventario-app
+git checkout -b nombre-de-tu-modulo     # ej: productos, usuarios, reportes
+```
+
+Cada vez que avances:
+
+```bash
+git add nombre_de_tu_archivo.py
+git commit -m "Describe qué hiciste"
+git push origin nombre-de-tu-modulo
+```
+
+Para traer lo último de los demás:
+
+```bash
+git checkout main
+git pull origin main
+git checkout nombre-de-tu-modulo
+git merge main
+```
+
+Cuando termines tu parte, avisa a Marcos en el grupo para integrarla a `main`.
+
+## Fecha de entrega y presentación
+
+_Por completar por el grupo._
