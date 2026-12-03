@@ -38,6 +38,9 @@ python main.py
    Nombres de las clases: `LoginFrame` (usuarios.py), `ProductosFrame` (productos.py), `MovimientosFrame` (movimientos.py), `ReportesFrame` (reportes.py).
 3. **Nadie usa SQL fuera de `database.py`.** Los demás llaman a sus funciones.
 4. **`usuario`** es un diccionario con `id`, `nombre` y `rol` (`"admin"` o `"empleado"`).
+   `LoginFrame` es la excepción: se crea como `LoginFrame(parent, on_login)` y, cuando el login es correcto, llama `on_login(usuario)`.
+   Las funciones de `database.py` que devuelven filas pueden usar diccionarios o `sqlite3.Row` (`con.row_factory = sqlite3.Row`) para poder leer `fila["campo"]`.
+   `listar_movimientos()` debe devolver, por cada fila, estos campos: `id`, `fecha`, `producto` (nombre, con JOIN), `producto_id`, `tipo`, `cantidad`, `usuario` (nombre, con JOIN) y `nota`, ordenados del más reciente al más antiguo.
 5. Nombres de funciones y variables en español, minúsculas con guion bajo (`agregar_producto`).
 6. La base de datos (`inventario.db`) **no se sube a GitHub**.
 
