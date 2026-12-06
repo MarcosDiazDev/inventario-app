@@ -15,7 +15,7 @@ probar la navegación sin esperar a los demás.
 import importlib
 
 import customtkinter as ctk
-
+import database
 
 
 ctk.set_appearance_mode("light")
