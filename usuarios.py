@@ -1,11 +1,30 @@
 #Argelis Ramirez 2025-1899
 import customtkinter as ctk
+import database
+import hashlib
 
+def crear_administrador_inicial():
+    database.crear_tablas()
+
+    usuario = database.obtener_usuario("admin")
+
+    if usuario is None:
+        contrasena_hash = hashlib.sha256(
+            "Admin123".encode()
+        ).hexdigest()
+
+        database.crear_usuario(
+            "admin",
+            contrasena_hash,
+            "admin"
+        )
 
 class LoginFrame(ctk.CTkFrame):
 
     def __init__(self, parent, on_login):
         super().__init__(parent)
+
+        crear_administrador_inicial()
 
         self.on_login = on_login
 
@@ -77,21 +96,63 @@ class LoginFrame(ctk.CTkFrame):
             )
             return
 
+        usuario = database.obtener_usuario(nombre)
+
+        if usuario is None:
+            self.mensaje.configure(
+                text="Usuario o contraseña incorrectos."
+            )
+            return
+
+        contrasena_hash = hashlib.sha256(
+            contrasena.encode()
+        ).hexdigest()
+
+        if contrasena_hash != usuario["contrasena_hash"]:
+            self.mensaje.configure(
+                text="Usuario o contraseña incorrectos."
+            )
+            return
+
+        datos_usuario = {
+            "id": usuario["id"],
+            "nombre": usuario["nombre"],
+            "rol": usuario["rol"]
+        }
+
         self.mensaje.configure(
-            text="La conexión con la base de datos está pendiente."
+            text="Inicio de sesión exitoso.",
+            text_color="green"
         )
 
+        self.on_login(datos_usuario)
+
 # Prueba visual del inicio de sesión
-if __name__ == "__main__":
+def crear_administrador_inicial():
+    database.crear_tablas()
 
-    ctk.set_appearance_mode("light")
-    ctk.set_default_color_theme("blue")
+    usuario = database.obtener_usuario("admin")
 
-    ventana = ctk.CTk()
-    ventana.title("Inventario App - Inicio de sesión")
-    ventana.geometry("500x550")
+    if usuario is None:
+        contrasena_hash = hashlib.sha256(
+            "Admin123".encode()
+        ).hexdigest()
 
-    login = LoginFrame(ventana, lambda usuario: None)
-    login.pack(expand=True, fill="both")
+        database.crear_usuario(
+            "admin",
+            contrasena_hash,
+            "admin"
+        )
 
-    ventana.mainloop()
+    empleado = database.obtener_usuario("empleado")
+
+    if empleado is None:
+        contrasena_hash = hashlib.sha256(
+            "Empleado123".encode()
+        ).hexdigest()
+
+        database.crear_usuario(
+            "empleado",
+            contrasena_hash,
+            "empleado"
+        )
