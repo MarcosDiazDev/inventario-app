@@ -1,5 +1,11 @@
+"""Ventana de reportes: dashboard, exportar a CSV/PDF, gráficos simples y filtros.
+
+Autor: Wilcely Almonte
+"""
+
 import csv
 import tkinter as tk
+from datetime import datetime
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
 
@@ -13,7 +19,7 @@ try:
 except ImportError:
     FPDF = None
 
-# Colores 
+# Colores (los mismos de productos.py)
 FONDO = "#CFE3EC"
 LATERAL = "#24566B"
 PANEL = "#F4F9FC"
@@ -22,9 +28,12 @@ TEXTO_SUAVE = "#3D6173"
 BORDE = "#A9CBD8"
 COLOR_BAJO = "#E08A3C"
 
-
+# Si el grupo prefiere RD$, solo cambia esta línea.
 MONEDA = "$"
 TODAS = "Todas las categorías"
+
+# Cantidad máxima de barras en el gráfico (se muestran las de menor stock).
+MAX_BARRAS = 8
 
 
 def obtener_productos():
@@ -38,7 +47,7 @@ def obtener_productos():
 
 
 def texto_pdf(valor):
-    
+    # El PDF básico solo acepta ciertos caracteres; esto evita errores con símbolos raros.
     return str(valor).encode("latin-1", "replace").decode("latin-1")
 
 
@@ -75,6 +84,19 @@ def crear_menu(parent, valores, comando=None, ancho=200):
         corner_radius=12, fg_color="white", button_color=BORDE,
         button_hover_color=BORDE, text_color=TEXTO,
     )
+
+
+def mostrar_error_archivo(error):
+    # Mensaje claro en vez de que el programa se cierre.
+    if isinstance(error, PermissionError):
+        messagebox.showerror(
+            "No se pudo guardar",
+            "El archivo está abierto en otro programa (por ejemplo Excel) "
+            "o no tienes permiso para guardar ahí.\n\n"
+            "Ciérralo o elige otro nombre e inténtalo de nuevo.",
+        )
+    else:
+        messagebox.showerror("No se pudo guardar", f"Ocurrió un error al guardar el archivo:\n{error}")
 
 
 class ReportesFrame(ctk.CTkFrame):
@@ -146,7 +168,7 @@ class ReportesFrame(ctk.CTkFrame):
         return sorted({p["categoria"] for p in obtener_productos()})
 
     def actualizar(self):
-        # Vuelve a leer la base de datos 
+        # Vuelve a leer la base de datos (por si cambiaron productos en otra pantalla).
         categorias = [TODAS] + self.listar_categorias()
         actual = self.filtro_categoria.get()
         self.filtro_categoria.configure(values=categorias)
@@ -195,9 +217,16 @@ class ReportesFrame(ctk.CTkFrame):
             ancho = 600
         centro = ancho / 2
 
-        c.create_text(centro, 14, text="Stock por producto", fill=TEXTO, font=("Arial", 12, "bold"))
+        # Solo se dibujan los productos con menos stock.
+        todos = self.productos_grafico
+        productos = sorted(todos, key=lambda p: p["stock"])[:MAX_BARRAS]
 
-        productos = self.productos_grafico
+        if len(todos) > MAX_BARRAS:
+            titulo = f"Los {MAX_BARRAS} productos con menos stock (de {len(todos)})"
+        else:
+            titulo = "Stock por producto"
+        c.create_text(centro, 14, text=titulo, fill=TEXTO, font=("Arial", 12, "bold"))
+
         if not productos:
             c.create_text(centro, 120, text="Sin datos para mostrar", fill=TEXTO_SUAVE, font=("Arial", 11))
             return
@@ -230,11 +259,15 @@ class ReportesFrame(ctk.CTkFrame):
         if not ruta:
             return
 
-        with open(ruta, "w", newline="", encoding="utf-8-sig") as archivo:
-            escritor = csv.writer(archivo, delimiter=";")
-            escritor.writerow(["Nombre", "Categoría", "Precio", "Stock", "Stock mínimo"])
-            for p in productos:
-                escritor.writerow([p["nombre"], p["categoria"], p["precio"], p["stock"], p["stock_minimo"]])
+        try:
+            with open(ruta, "w", newline="", encoding="utf-8-sig") as archivo:
+                escritor = csv.writer(archivo, delimiter=";")
+                escritor.writerow(["Nombre", "Categoría", "Precio", "Stock", "Stock mínimo"])
+                for p in productos:
+                    escritor.writerow([p["nombre"], p["categoria"], p["precio"], p["stock"], p["stock_minimo"]])
+        except OSError as error:
+            mostrar_error_archivo(error)
+            return
 
         messagebox.showinfo("Listo", "Reporte exportado correctamente.")
 
@@ -254,11 +287,21 @@ class ReportesFrame(ctk.CTkFrame):
         if not ruta:
             return
 
+        fecha = datetime.now().strftime("%d/%m/%Y %H:%M")
+        nombre_usuario = self.usuario.get("nombre", "")
+
         pdf = FPDF()
         pdf.add_page()
 
         pdf.set_font("Helvetica", "B", 16)
         pdf.cell(0, 10, "Reporte de inventario", new_x="LMARGIN", new_y="NEXT", align="C")
+
+        pdf.set_font("Helvetica", "I", 9)
+        pdf.cell(
+            0, 6, texto_pdf(f"Generado el {fecha} por {nombre_usuario}"),
+            new_x="LMARGIN", new_y="NEXT", align="C",
+        )
+        pdf.ln(3)
 
         pdf.set_font("Helvetica", "", 11)
         pdf.cell(0, 8, texto_pdf(f"Categoria: {self.filtro_categoria.get()}"), new_x="LMARGIN", new_y="NEXT")
@@ -283,7 +326,12 @@ class ReportesFrame(ctk.CTkFrame):
                 pdf.cell(ancho, 8, texto_pdf(valor_celda), border=1)
             pdf.ln()
 
-        pdf.output(ruta)
+        try:
+            pdf.output(ruta)
+        except OSError as error:
+            mostrar_error_archivo(error)
+            return
+
         messagebox.showinfo("Listo", "PDF exportado correctamente.")
 
 
