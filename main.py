@@ -6,7 +6,9 @@ Contrato con los demás módulos (ver README):
     usuarios.LoginFrame(parent, on_login)   -> llama on_login(usuario) al entrar bien
     productos.ProductosFrame(parent, usuario)
     movimientos.MovimientosFrame(parent, usuario)
+    ventas.VentasFrame(parent, usuario)            (# Agregado por marcos)
     reportes.ReportesFrame(parent, usuario)
+    usuarios.UsuariosFrame(parent, usuario)        (solo admin; # Agregado por marcos)
     usuario = {"id": int, "nombre": str, "rol": "admin" | "empleado"}
 
 Si un módulo todavía no existe, se muestra una pantalla de relleno para poder
@@ -25,7 +27,9 @@ ctk.set_default_color_theme("blue")
 MODULOS = [
     ("productos", "Productos", "productos", "ProductosFrame", False),
     ("movimientos", "Movimientos", "movimientos", "MovimientosFrame", False),
+    ("ventas", "Ventas", "ventas", "VentasFrame", False),  # Agregado por marcos
     ("reportes", "Reportes", "reportes", "ReportesFrame", True),
+    ("usuarios", "Usuarios", "usuarios", "UsuariosFrame", True),  # Agregado por marcos
 ]
 
 USUARIO_DEMO = {"id": 0, "nombre": "Demo", "rol": "admin"}

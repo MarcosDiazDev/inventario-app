@@ -353,7 +353,18 @@ class ProductosFrame(ctk.CTkFrame):
         self.error_categoria.pack(anchor="w")
 
         self.campo_precio, self.error_precio = self.crear_campo(panel_datos, 2, 0, "Precio de venta", "0.00", valor_precio)
-        self.campo_stock, self.error_stock = self.crear_campo(panel_datos, 2, 1, "Stock actual", "0", valor_stock)
+        # Agregado por marcos: etiqueta distinta al editar o crear
+        if editando:
+            etiqueta_stock = "Stock actual (se cambia en Movimientos)"
+        else:
+            etiqueta_stock = "Stock inicial"
+        # Modificado por marcos (antes la etiqueta era fija: "Stock actual")
+        self.campo_stock, self.error_stock = self.crear_campo(panel_datos, 2, 1, etiqueta_stock, "0", valor_stock)
+        # Agregado por marcos: bloquea el stock al editar
+        if editando:
+            # El stock de un producto existente solo cambia con entradas, salidas o ventas,
+            # así todo queda registrado en el historial de movimientos.
+            self.campo_stock.configure(state="disabled")
         self.campo_minimo, self.error_minimo = self.crear_campo(panel_datos, 3, 0, "Stock mínimo", "0", valor_minimo)
         panel_datos.grid_rowconfigure(3, minsize=90)
 

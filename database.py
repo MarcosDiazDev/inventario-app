@@ -49,6 +49,25 @@ def crear_tablas():
                     FOREIGN KEY (producto_id) REFERENCES productos(id),
                     FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
                 );
+
+                -- Agregado por marcos: tablas ventas y detalle_venta
+                CREATE TABLE IF NOT EXISTS ventas (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
+                    usuario_id INTEGER,
+                    total REAL NOT NULL CHECK(total >= 0),
+                    FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
+                );
+
+                CREATE TABLE IF NOT EXISTS detalle_venta (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    venta_id INTEGER NOT NULL,
+                    producto_id INTEGER NOT NULL,
+                    cantidad INTEGER NOT NULL CHECK(cantidad > 0 AND typeof(cantidad) = 'integer'),
+                    precio_unitario REAL NOT NULL CHECK(precio_unitario >= 0),
+                    FOREIGN KEY (venta_id) REFERENCES ventas(id),
+                    FOREIGN KEY (producto_id) REFERENCES productos(id)
+                );
             ''')
 
 
@@ -158,6 +177,96 @@ def listar_movimientos(producto_id=None, tipo=None):
         return [dict(fila) for fila in filas]
 
 
+# Agregado por marcos: funciones del módulo de ventas
+# Funciones que se van a utilizar en el módulo de ventas.
+# Agregado por marcos
+def registrar_venta(usuario_id, items):
+    # items es una lista de (producto_id, cantidad).
+    # Todo se guarda en una sola transacción: si algo falla (por ejemplo, no hay
+    # stock suficiente) no se descuenta nada ni se guarda la venta a medias.
+    if usuario_id == 0:
+        usuario_id = None
+    cantidades = {}
+    for producto_id, cantidad in items:
+        if not isinstance(cantidad, int) or cantidad <= 0:
+            raise ValueError('La cantidad debe ser un número entero mayor que 0.')
+        cantidades[producto_id] = cantidades.get(producto_id, 0) + cantidad
+    if not cantidades:
+        raise ValueError('El carrito está vacío.')
+
+    with closing(conectar()) as conexion:
+        with conexion:
+            lineas = []
+            total = 0.0
+            for producto_id, cantidad in cantidades.items():
+                producto = conexion.execute(
+                    'SELECT * FROM productos WHERE id = ?', (producto_id,)
+                ).fetchone()
+                if producto is None:
+                    raise ValueError('Uno de los productos ya no existe.')
+                if cantidad > producto['stock']:
+                    raise ValueError(
+                        f"Stock insuficiente de {producto['nombre']}. Disponible: {producto['stock']}."
+                    )
+                lineas.append((producto, cantidad))
+                total += producto['precio'] * cantidad
+
+            cursor = conexion.execute(
+                'INSERT INTO ventas (usuario_id, total) VALUES (?, ?)',
+                (usuario_id, round(total, 2))
+            )
+            venta_id = cursor.lastrowid
+            for producto, cantidad in lineas:
+                conexion.execute('''
+                    INSERT INTO detalle_venta (venta_id, producto_id, cantidad, precio_unitario)
+                    VALUES (?, ?, ?, ?)
+                ''', (venta_id, producto['id'], cantidad, producto['precio']))
+                conexion.execute(
+                    'UPDATE productos SET stock = stock - ? WHERE id = ?', (cantidad, producto['id'])
+                )
+                # Cada venta también queda en el historial de movimientos como una salida.
+                conexion.execute('''
+                    INSERT INTO movimientos (producto_id, tipo, cantidad, usuario_id, nota)
+                    VALUES (?, 'salida', ?, ?, ?)
+                ''', (producto['id'], cantidad, usuario_id, f'Venta #{venta_id}'))
+            return venta_id
+
+
+# Agregado por marcos
+def listar_ventas(usuario_id=None):
+    # Devuelve id, fecha, usuario, total y cantidad de artículos, de la más reciente a la más antigua.
+    consulta = '''
+        SELECT v.id, v.fecha, COALESCE(u.nombre, 'Demo') AS usuario, v.total,
+               COALESCE(SUM(d.cantidad), 0) AS articulos
+        FROM ventas v
+        LEFT JOIN usuarios u ON v.usuario_id = u.id
+        LEFT JOIN detalle_venta d ON d.venta_id = v.id
+        WHERE 1 = 1
+    '''
+    parametros = []
+    if usuario_id is not None:
+        consulta += ' AND v.usuario_id = ?'
+        parametros.append(usuario_id)
+    consulta += ' GROUP BY v.id ORDER BY v.fecha DESC, v.id DESC'
+    with closing(conectar()) as conexion:
+        filas = conexion.execute(consulta, parametros).fetchall()
+        return [dict(fila) for fila in filas]
+
+
+# Agregado por marcos
+def obtener_detalle_venta(venta_id):
+    with closing(conectar()) as conexion:
+        filas = conexion.execute('''
+            SELECT p.nombre AS producto, d.cantidad, d.precio_unitario,
+                   d.cantidad * d.precio_unitario AS subtotal
+            FROM detalle_venta d
+            JOIN productos p ON d.producto_id = p.id
+            WHERE d.venta_id = ?
+            ORDER BY d.id
+        ''', (venta_id,)).fetchall()
+        return [dict(fila) for fila in filas]
+
+
 # El módulo de usuarios se encarga del hash, aquí solamente lo guardo.
 def crear_usuario(nombre, contrasena_hash, rol):
     with closing(conectar()) as conexion:
@@ -173,6 +282,13 @@ def obtener_usuario(nombre):
     with closing(conectar()) as conexion:
         fila = conexion.execute('SELECT * FROM usuarios WHERE nombre = ?', (nombre,)).fetchone()
         return dict(fila) if fila is not None else None
+
+
+# Agregado por marcos
+def listar_usuarios():
+    with closing(conectar()) as conexion:
+        filas = conexion.execute('SELECT id, nombre, rol FROM usuarios ORDER BY nombre').fetchall()
+        return [dict(fila) for fila in filas]
 
 
 # Datos de ejemplo para que el grupo pueda probar las pantallas.

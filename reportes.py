@@ -34,15 +34,19 @@ MONEDA = "$"
 
 TODAS = "Todas las categorías"
 TODOS_TIPOS = "Todos los tipos"
+TODOS_USUARIOS = "Todos los usuarios"  # Agregado por marcos
 
 REP_GENERAL = "Inventario general"
 REP_REPONER = "Productos por reponer"
 REP_MOVIMIENTOS = "Movimientos de stock"
+REP_VENTAS = "Ventas realizadas"  # Agregado por marcos
 
 DESCRIPCIONES = {
     REP_GENERAL: "Todos los productos con su categoría, precio, stock, estado y valor en inventario.",
     REP_REPONER: "Productos con stock igual o menor al mínimo y cuántas unidades faltan para llegar al mínimo.",
     REP_MOVIMIENTOS: "Historial de entradas y salidas de stock, del más reciente al más antiguo.",
+    # Agregado por marcos
+    REP_VENTAS: "Ventas registradas con su fecha, usuario, cantidad de artículos y total cobrado.",
 }
 
 # Cantidad máxima de barras en los gráficos.
@@ -64,6 +68,14 @@ def obtener_movimientos(tipo=None):
         return []
     database.crear_tablas()
     return database.listar_movimientos(tipo=tipo)
+
+
+# Agregado por marcos
+def obtener_ventas():
+    if database is None or not hasattr(database, "listar_ventas"):
+        return []
+    database.crear_tablas()
+    return database.listar_ventas()
 
 
 def calcular_estado(stock, minimo):
@@ -260,6 +272,10 @@ class ReportesFrame(ctk.CTkFrame):
         self.lbl_agotado = self.crear_tarjeta(tarjetas, 1, 0, "Agotados", "#F9DCD3")
         self.lbl_valor = self.crear_tarjeta(tarjetas, 1, 1, "Valor del inventario", "#E3EEF3")
         self.lbl_movs = self.crear_tarjeta(tarjetas, 1, 2, "Movimientos registrados", "#E3EEF3")
+        # Agregado por marcos: tres tarjetas de ventas
+        self.lbl_ingresos = self.crear_tarjeta(tarjetas, 2, 0, "Ingresos por ventas", "#DFF1EA")
+        self.lbl_ventas = self.crear_tarjeta(tarjetas, 2, 1, "Ventas realizadas", "#E3EEF3")
+        self.lbl_ticket = self.crear_tarjeta(tarjetas, 2, 2, "Venta promedio", "#E3EEF3")
 
         graficos = ctk.CTkFrame(tab, fg_color="transparent")
         graficos.pack(fill="both", expand=True)
@@ -268,11 +284,11 @@ class ReportesFrame(ctk.CTkFrame):
         graficos.grid_rowconfigure(0, weight=1)
 
         self.canvas_stock = tk.Canvas(
-            graficos, height=240, bg="white", highlightthickness=1, highlightbackground=BORDE
+            graficos, height=170, bg="white", highlightthickness=1, highlightbackground=BORDE  # Modificado por marcos (antes height=240)
         )
         self.canvas_stock.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
         self.canvas_categoria = tk.Canvas(
-            graficos, height=240, bg="white", highlightthickness=1, highlightbackground=BORDE
+            graficos, height=170, bg="white", highlightthickness=1, highlightbackground=BORDE  # Modificado por marcos (antes height=240)
         )
         self.canvas_categoria.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
 
@@ -282,7 +298,7 @@ class ReportesFrame(ctk.CTkFrame):
     def crear_tarjeta(self, parent, fila, columna, titulo, color_icono):
         tarjeta = ctk.CTkFrame(parent, fg_color=PANEL, border_width=1, border_color=BORDE, corner_radius=14)
         separacion = 0 if columna == 0 else 14
-        espacio_abajo = 12 if fila == 0 else 0
+        espacio_abajo = 12 if fila < 2 else 0  # Modificado por marcos (antes: fila == 0, porque ahora hay 3 filas)
         tarjeta.grid(row=fila, column=columna, sticky="ew", padx=(separacion, 0), pady=(0, espacio_abajo))
         icono = ctk.CTkFrame(tarjeta, width=40, height=40, fg_color=color_icono, corner_radius=10)
         icono.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=12)
@@ -296,6 +312,7 @@ class ReportesFrame(ctk.CTkFrame):
     def actualizar_dashboard(self):
         productos = obtener_productos()
         movimientos = obtener_movimientos()
+        ventas = obtener_ventas()  # Agregado por marcos
 
         en_stock = 0
         bajo = 0
@@ -320,6 +337,12 @@ class ReportesFrame(ctk.CTkFrame):
         self.lbl_agotado.configure(text=str(agotado))
         self.lbl_valor.configure(text=f"{MONEDA}{valor:,.2f}")
         self.lbl_movs.configure(text=str(len(movimientos)))
+        # Agregado por marcos: números de las tarjetas de ventas
+        ingresos = sum(v["total"] for v in ventas)
+        self.lbl_ingresos.configure(text=f"{MONEDA}{ingresos:,.2f}")
+        self.lbl_ventas.configure(text=str(len(ventas)))
+        promedio = ingresos / len(ventas) if ventas else 0
+        self.lbl_ticket.configure(text=f"{MONEDA}{promedio:,.2f}")
 
         # Gráfico 1: productos con menos stock
         menores = sorted(productos, key=lambda p: p["stock"])[:MAX_BARRAS]
@@ -354,7 +377,7 @@ class ReportesFrame(ctk.CTkFrame):
         barra.pack(fill="x", pady=(8, 4))
 
         self.menu_reporte = crear_menu(
-            barra, [REP_GENERAL, REP_REPONER, REP_MOVIMIENTOS], self.al_cambiar_reporte, 230
+            barra, [REP_GENERAL, REP_REPONER, REP_MOVIMIENTOS, REP_VENTAS], self.al_cambiar_reporte, 230  # Modificado por marcos (se agregó REP_VENTAS)
         )
         self.menu_reporte.pack(side="left")
 
@@ -382,6 +405,9 @@ class ReportesFrame(ctk.CTkFrame):
     def configurar_filtro(self):
         if self.menu_reporte.get() == REP_MOVIMIENTOS:
             valores = [TODOS_TIPOS, "entrada", "salida"]
+        # Agregado por marcos: filtro del reporte de ventas
+        elif self.menu_reporte.get() == REP_VENTAS:
+            valores = [TODOS_USUARIOS] + sorted({v["usuario"] for v in obtener_ventas()})
         else:
             categorias = sorted({p["categoria"] for p in obtener_productos()})
             valores = [TODAS] + categorias
@@ -414,6 +440,25 @@ class ReportesFrame(ctk.CTkFrame):
             ]
             titulo = "Reporte de movimientos de stock"
             archivo = "reporte_movimientos"
+        # Agregado por marcos: reporte de ventas
+        elif nombre == REP_VENTAS:
+            ventas = obtener_ventas()
+            if filtro != TODOS_USUARIOS:
+                ventas = [v for v in ventas if v["usuario"] == filtro]
+            columnas = [
+                ("Venta", "t", 22), ("Fecha", "t", 45), ("Usuario", "t", 45),
+                ("Artículos", "t", 30), ("Total", "m", 40),
+            ]
+            filas = [[v["id"], v["fecha"], v["usuario"], v["articulos"], v["total"]] for v in ventas]
+            ingresos = sum(fila[4] for fila in filas)
+            promedio = ingresos / len(filas) if filas else 0
+            resumen = [
+                f"Ventas: {len(filas)}",
+                f"Ingresos: {MONEDA}{ingresos:,.2f}",
+                f"Venta promedio: {MONEDA}{promedio:,.2f}",
+            ]
+            titulo = "Reporte de ventas"
+            archivo = "reporte_ventas"
         else:
             productos = obtener_productos()
             if filtro != TODAS:
