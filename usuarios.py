@@ -1,7 +1,10 @@
 #Argelis Ramirez 2025-1899
 import hashlib
 # Agregado por marcos
-from tkinter import ttk
+
+from tkinter import ttk, messagebox
+import secrets
+import string
 
 import customtkinter as ctk
 import database
@@ -23,7 +26,7 @@ def crear_administrador_inicial():
         database.crear_usuario("empleado", hashear("Empleado123"), "empleado")
 
 
-class LoginFrame(ctk.CTkFrame):
+class LoginFrame(ctk.CTkFrame): 
 
     def __init__(self, parent, on_login):
         super().__init__(parent)
@@ -70,7 +73,20 @@ class LoginFrame(ctk.CTkFrame):
             width=300,
             height=40
         )
-        self.contrasena.pack(pady=15)
+        self.contrasena.pack(pady=(15, 0))
+
+# Agregado por Argelis Ramirez
+        self.boton_olvidar = ctk.CTkButton(
+    self,
+    text="¿Olvidaste tu contraseña?",
+    command=self.olvidar_contrasena,
+    fg_color="transparent",
+    text_color="#24566B",
+    hover_color="#E2E8F0",
+    font=("Arial", 12, "underline"),
+    height=20
+)
+        self.boton_olvidar.pack(pady=(0, 0))
 
         # Botón de iniciar sesión
         self.boton_login = ctk.CTkButton(
@@ -90,6 +106,16 @@ class LoginFrame(ctk.CTkFrame):
         )
         self.mensaje.pack(pady=10)
 
+        # Agregado por Argelis Ramirez:
+# Informa al empleado cómo recuperar su contraseña.
+    def olvidar_contrasena(self):
+         messagebox.showinfo(
+        "¿Olvidaste tu contraseña?",
+        "Comunícate con el administrador de tu negocio "
+        "para solicitar el restablecimiento de tu contraseña."
+    )
+
+
     def iniciar_sesion(self):
         nombre = self.usuario.get().strip()
         contrasena = self.contrasena.get()
@@ -108,7 +134,7 @@ class LoginFrame(ctk.CTkFrame):
             )
             return
 
-        contrasena_hash = hashear(contrasena)  # Modificado por marcos (antes usaba hashlib directamente)
+        contrasena_hash = hashear(contrasena)
 
         if contrasena_hash != usuario["contrasena_hash"]:
             self.mensaje.configure(
@@ -116,10 +142,13 @@ class LoginFrame(ctk.CTkFrame):
             )
             return
 
+        # Agregado por Argelis Ramirez:
+        # Se preparan los datos del usuario para enviarlos a main.py.
         datos_usuario = {
             "id": usuario["id"],
             "nombre": usuario["nombre"],
-            "rol": usuario["rol"]
+            "rol": usuario["rol"],
+            "debe_cambiar_contrasena": usuario["debe_cambiar_contrasena"]
         }
 
         self.mensaje.configure(
@@ -212,6 +241,19 @@ class UsuariosFrame(ctk.CTkFrame):
         self.tabla.configure(yscrollcommand=scroll.set)
         self.tabla.grid(row=1, column=0, sticky="nsew", padx=(20, 0), pady=(0, 16))
         scroll.grid(row=1, column=1, sticky="ns", padx=(0, 20), pady=(0, 16))
+        self.boton_restaurar = ctk.CTkButton(
+            lista,
+            text="Restablecer contraseña",
+            command=self.restablecer_contrasena,
+            fg_color=LATERAL,
+            hover_color="#1B4455",
+            text_color="white",
+            corner_radius=22,
+            height=40
+        )
+        self.boton_restaurar.grid(
+            row=2, column=0, columnspan=2, padx=20, pady=(0, 16), sticky="ew"
+        )
 
         self.cargar_lista()
 
@@ -270,3 +312,145 @@ class UsuariosFrame(ctk.CTkFrame):
             entrada.delete(0, "end")
         self._mostrar(f"Usuario «{nombre}» creado como {rol}.", error=False)
         self.cargar_lista()
+
+
+    # Agregado por Argelis Ramirez:
+    # Permite al administrador restablecer la contraseña de un empleado.
+    def restablecer_contrasena(self):
+        if self.usuario.get("rol") != "admin":
+            self._mostrar("Solo un administrador puede realizar esta acción.")
+            return
+
+        seleccion = self.tabla.selection()
+
+        if not seleccion:
+            self._mostrar("Selecciona un empleado de la lista.")
+            return
+
+        datos = self.tabla.item(seleccion[0], "values")
+        usuario_id = int(datos[0])
+        nombre = datos[1]
+        rol = datos[2]
+
+        if rol != "empleado":
+            self._mostrar("Solo puedes restablecer contraseñas de empleados.")
+            return
+
+        caracteres = string.ascii_letters + string.digits
+        temporal = ''.join(
+            secrets.choice(caracteres) for _ in range(10)
+        )
+
+        actualizado = database.cambiar_contrasena(
+            usuario_id,
+            hashear(temporal),
+            1
+        )
+
+        if actualizado:
+            messagebox.showinfo(
+                "Contraseña restablecida",
+                f"Usuario: {nombre}\n\n"
+                f"Contraseña temporal: {temporal}\n\n"
+                "Entrégale esta contraseña al empleado. "
+                "Deberá cambiarla al iniciar sesión."
+            )
+
+            self._mostrar(
+                "Contraseña restablecida correctamente.",
+                error=False
+            )
+        else:
+            self._mostrar("No se pudo restablecer la contraseña.")
+
+
+class CambioContrasenaFrame(ctk.CTkFrame):
+
+    def __init__(self, parent, usuario, on_login):
+        super().__init__(parent, fg_color=FONDO)
+
+        self.usuario = usuario
+        self.on_login = on_login
+
+        panel = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=14)
+        panel.pack(expand=True, padx=30, pady=30)
+
+        ctk.CTkLabel(
+            panel,
+            text="Cambiar contraseña",
+            font=ctk.CTkFont(size=24, weight="bold"),
+            text_color=TEXTO
+        ).pack(padx=30, pady=(25, 10))
+
+        ctk.CTkLabel(
+            panel,
+            text="Debes crear una nueva contraseña para continuar.",
+            text_color=TEXTO_SUAVE
+        ).pack(padx=25, pady=10)
+
+        self.clave = ctk.CTkEntry(
+            panel,
+            placeholder_text="Nueva contraseña",
+            show="*",
+            width=280
+        )
+        self.clave.pack(padx=25, pady=10)
+
+        self.confirmar = ctk.CTkEntry(
+            panel,
+            placeholder_text="Confirmar contraseña",
+            show="*",
+            width=280
+        )
+        self.confirmar.pack(padx=25, pady=10)
+
+        self.mensaje = ctk.CTkLabel(panel, text="")
+        self.mensaje.pack(pady=10)
+
+        ctk.CTkButton(
+            panel,
+            text="Guardar nueva contraseña",
+            command=self.guardar,
+            width=280,
+            height=40
+        ).pack(padx=25, pady=(5, 25))
+
+    def guardar(self):
+        nueva = self.clave.get()
+        confirmar = self.confirmar.get()
+
+        if len(nueva) < 6:
+            self.mensaje.configure(
+                text="La contraseña debe tener al menos 6 caracteres.",
+                text_color="red"
+            )
+            return
+
+        if nueva != confirmar:
+            self.mensaje.configure(
+                text="Las contraseñas no coinciden.",
+                text_color="red"
+            )
+            return
+
+        actualizado = database.cambiar_contrasena(
+            self.usuario["id"],
+            hashear(nueva),
+            0
+        )
+
+        if actualizado:
+            self.usuario["debe_cambiar_contrasena"] = 0
+
+            messagebox.showinfo(
+                "Contraseña actualizada",
+                "Tu contraseña se cambió correctamente."
+            )
+
+            self.on_login(self.usuario)
+        else:
+            self.mensaje.configure(
+                text="No se pudo actualizar la contraseña.",
+                text_color="red"
+            )
+

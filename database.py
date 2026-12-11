@@ -1,5 +1,14 @@
+
 # Proyecto final de Programación I - Inventario App
 # Grupo 2 - Cristian Roa (módulo de base de datos)
+
+# ============================================================
+# MODIFICACIONES: ARGELIS RAMIREZ
+# Se agregó el control de cambio obligatorio de contraseña
+# y la función para actualizar contraseñas de usuarios.
+# Estos cambios permiten implementar el restablecimiento
+# de contraseñas temporales desde el panel de administrador.
+# ============================================================
 
 import sqlite3
 from pathlib import Path
@@ -17,25 +26,27 @@ def conectar():
     return conexion
 
 
+# Crear las tablas de la base de datos.
+#Agregado por Argelis Ramirez: Indica si el empleado debe cambiar su contraseña al iniciar sesión.
 def crear_tablas():
     with closing(conectar()) as conexion:
         with conexion:
-            # Uso IF NOT EXISTS para no perder los datos al abrir la app otra vez.
             conexion.executescript('''
                 CREATE TABLE IF NOT EXISTS productos (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     nombre TEXT NOT NULL CHECK(length(trim(nombre)) > 0),
-                    categoria TEXT NOT NULL CHECK(length(trim(categoria)) > 0),
+                    categoria TEXT NOT NULL,
                     precio REAL NOT NULL CHECK(precio >= 0),
-                    stock INTEGER NOT NULL CHECK(stock >= 0 AND typeof(stock) = 'integer'),
-                    stock_minimo INTEGER NOT NULL CHECK(stock_minimo >= 0 AND typeof(stock_minimo) = 'integer')
+                    stock INTEGER NOT NULL CHECK(stock >= 0),
+                    stock_minimo INTEGER NOT NULL CHECK(stock_minimo >= 0)
                 );
 
                 CREATE TABLE IF NOT EXISTS usuarios (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     nombre TEXT NOT NULL UNIQUE CHECK(length(trim(nombre)) > 0),
                     contrasena_hash TEXT NOT NULL CHECK(length(contrasena_hash) > 0),
-                    rol TEXT NOT NULL CHECK(rol IN ('admin', 'empleado'))
+                    rol TEXT NOT NULL CHECK(rol IN ('admin', 'empleado')),
+                    debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0  
                 );
 
                 CREATE TABLE IF NOT EXISTS movimientos (
@@ -50,7 +61,7 @@ def crear_tablas():
                     FOREIGN KEY (usuario_id) REFERENCES usuarios(id)
                 );
 
-                -- Agregado por marcos: tablas ventas y detalle_venta
+                -- Tablas agregadas para el módulo de ventas.
                 CREATE TABLE IF NOT EXISTS ventas (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
                     fecha TEXT NOT NULL DEFAULT (datetime('now', 'localtime')),
@@ -70,6 +81,22 @@ def crear_tablas():
                 );
             ''')
 
+            # Revisar si la columna ya existe en la base de datos.
+            columnas = [
+                fila["name"]
+                for fila in conexion.execute(
+                    "PRAGMA table_info(usuarios)"
+                ).fetchall()
+            ]
+
+            # Agregarla solamente si todavía no existe.
+            #Agregado por Argelis Ramirez: Indica si el empleado debe cambiar su contraseña al iniciar sesión.
+            if "debe_cambiar_contrasena" not in columnas:
+                conexion.execute("""
+                    ALTER TABLE usuarios
+                    ADD COLUMN debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0
+                """)
+
 
 # Funciones para agregar, buscar, editar y eliminar productos.
 def agregar_producto(nombre, categoria, precio, stock, stock_minimo):
@@ -79,7 +106,6 @@ def agregar_producto(nombre, categoria, precio, stock, stock_minimo):
                 INSERT INTO productos (nombre, categoria, precio, stock, stock_minimo)
                 VALUES (?, ?, ?, ?, ?)
             ''', (nombre, categoria, precio, stock, stock_minimo))
-            # Devuelvo el id del producto que se acaba de guardar.
             return cursor.lastrowid
 
 
@@ -97,7 +123,6 @@ def editar_producto(id, nombre, categoria, precio, stock, stock_minimo):
 def eliminar_producto(id):
     with closing(conectar()) as conexion:
         with conexion:
-            # Si el producto tiene movimientos no lo elimino para conservar el historial.
             movimiento = conexion.execute(
                 'SELECT id FROM movimientos WHERE producto_id = ? LIMIT 1', (id,)
             ).fetchone()
@@ -109,13 +134,14 @@ def eliminar_producto(id):
 
 def obtener_producto(id):
     with closing(conectar()) as conexion:
-        fila = conexion.execute('SELECT * FROM productos WHERE id = ?', (id,)).fetchone()
+        fila = conexion.execute(
+            'SELECT * FROM productos WHERE id = ?', (id,)
+        ).fetchone()
         return dict(fila) if fila is not None else None
 
 
 def listar_productos(texto_busqueda=None):
     with closing(conectar()) as conexion:
-        # Si se escribe algo en el buscador, busco por nombre o categoría.
         if texto_busqueda:
             texto = '%' + texto_busqueda.strip() + '%'
             filas = conexion.execute('''
@@ -124,7 +150,9 @@ def listar_productos(texto_busqueda=None):
                 ORDER BY nombre, id
             ''', (texto, texto)).fetchall()
         else:
-            filas = conexion.execute('SELECT * FROM productos ORDER BY nombre, id').fetchall()
+            filas = conexion.execute(
+                'SELECT * FROM productos ORDER BY nombre, id'
+            ).fetchall()
         return [dict(fila) for fila in filas]
 
 
@@ -132,18 +160,19 @@ def actualizar_stock(id, nuevo_stock):
     with closing(conectar()) as conexion:
         with conexion:
             cursor = conexion.execute(
-                'UPDATE productos SET stock = ? WHERE id = ?', (nuevo_stock, id)
+                'UPDATE productos SET stock = ? WHERE id = ?',
+                (nuevo_stock, id)
             )
             return cursor.rowcount > 0
 
 
-# Funciones que se van a utilizar en el módulo de movimientos.
+# Funciones del módulo de movimientos.
 def registrar_movimiento(producto_id, tipo, cantidad, usuario_id, nota):
     # En modo Demo, main.py usa el id 0 aunque no haya un usuario creado.
     if usuario_id == 0:
         usuario_id = None
-    # Marcos ya actualiza el stock antes de llamar esta función.
-    # Aquí solo guardo el movimiento para no sumar o restar dos veces.
+
+    # El stock ya se actualiza antes de llamar esta función.
     with closing(conectar()) as conexion:
         with conexion:
             cursor = conexion.execute('''
@@ -154,7 +183,6 @@ def registrar_movimiento(producto_id, tipo, cantidad, usuario_id, nota):
 
 
 def listar_movimientos(producto_id=None, tipo=None):
-    # Con JOIN obtengo los nombres del producto y del usuario en lugar de solo sus ids.
     consulta = '''
         SELECT m.id, m.fecha, p.nombre AS producto, m.producto_id,
                m.tipo, m.cantidad, COALESCE(u.nombre, 'Demo') AS usuario, m.nota
@@ -163,34 +191,38 @@ def listar_movimientos(producto_id=None, tipo=None):
         LEFT JOIN usuarios u ON m.usuario_id = u.id
         WHERE 1 = 1
     '''
+
     parametros = []
+
     if producto_id is not None:
         consulta += ' AND m.producto_id = ?'
         parametros.append(producto_id)
+
     if tipo is not None:
         consulta += ' AND m.tipo = ?'
         parametros.append(tipo)
-    # Ordeno desde el último movimiento registrado hasta el primero.
+
     consulta += ' ORDER BY m.fecha DESC, m.id DESC'
+
     with closing(conectar()) as conexion:
         filas = conexion.execute(consulta, parametros).fetchall()
         return [dict(fila) for fila in filas]
 
 
-# Agregado por marcos: funciones del módulo de ventas
-# Funciones que se van a utilizar en el módulo de ventas.
-# Agregado por marcos
+# Funciones del módulo de ventas.
 def registrar_venta(usuario_id, items):
     # items es una lista de (producto_id, cantidad).
-    # Todo se guarda en una sola transacción: si algo falla (por ejemplo, no hay
-    # stock suficiente) no se descuenta nada ni se guarda la venta a medias.
     if usuario_id == 0:
         usuario_id = None
+
     cantidades = {}
+
     for producto_id, cantidad in items:
         if not isinstance(cantidad, int) or cantidad <= 0:
             raise ValueError('La cantidad debe ser un número entero mayor que 0.')
+
         cantidades[producto_id] = cantidades.get(producto_id, 0) + cantidad
+
     if not cantidades:
         raise ValueError('El carrito está vacío.')
 
@@ -198,16 +230,20 @@ def registrar_venta(usuario_id, items):
         with conexion:
             lineas = []
             total = 0.0
+
             for producto_id, cantidad in cantidades.items():
                 producto = conexion.execute(
                     'SELECT * FROM productos WHERE id = ?', (producto_id,)
                 ).fetchone()
+
                 if producto is None:
                     raise ValueError('Uno de los productos ya no existe.')
+
                 if cantidad > producto['stock']:
                     raise ValueError(
                         f"Stock insuficiente de {producto['nombre']}. Disponible: {producto['stock']}."
                     )
+
                 lineas.append((producto, cantidad))
                 total += producto['precio'] * cantidad
 
@@ -215,26 +251,30 @@ def registrar_venta(usuario_id, items):
                 'INSERT INTO ventas (usuario_id, total) VALUES (?, ?)',
                 (usuario_id, round(total, 2))
             )
+
             venta_id = cursor.lastrowid
+
             for producto, cantidad in lineas:
                 conexion.execute('''
                     INSERT INTO detalle_venta (venta_id, producto_id, cantidad, precio_unitario)
                     VALUES (?, ?, ?, ?)
                 ''', (venta_id, producto['id'], cantidad, producto['precio']))
+
                 conexion.execute(
-                    'UPDATE productos SET stock = stock - ? WHERE id = ?', (cantidad, producto['id'])
+                    'UPDATE productos SET stock = stock - ? WHERE id = ?',
+                    (cantidad, producto['id'])
                 )
-                # Cada venta también queda en el historial de movimientos como una salida.
+
+                # Cada venta también queda en el historial como una salida.
                 conexion.execute('''
                     INSERT INTO movimientos (producto_id, tipo, cantidad, usuario_id, nota)
                     VALUES (?, 'salida', ?, ?, ?)
                 ''', (producto['id'], cantidad, usuario_id, f'Venta #{venta_id}'))
+
             return venta_id
 
 
-# Agregado por marcos
 def listar_ventas(usuario_id=None):
-    # Devuelve id, fecha, usuario, total y cantidad de artículos, de la más reciente a la más antigua.
     consulta = '''
         SELECT v.id, v.fecha, COALESCE(u.nombre, 'Demo') AS usuario, v.total,
                COALESCE(SUM(d.cantidad), 0) AS articulos
@@ -243,17 +283,20 @@ def listar_ventas(usuario_id=None):
         LEFT JOIN detalle_venta d ON d.venta_id = v.id
         WHERE 1 = 1
     '''
+
     parametros = []
+
     if usuario_id is not None:
         consulta += ' AND v.usuario_id = ?'
         parametros.append(usuario_id)
+
     consulta += ' GROUP BY v.id ORDER BY v.fecha DESC, v.id DESC'
+
     with closing(conectar()) as conexion:
         filas = conexion.execute(consulta, parametros).fetchall()
         return [dict(fila) for fila in filas]
 
 
-# Agregado por marcos
 def obtener_detalle_venta(venta_id):
     with closing(conectar()) as conexion:
         filas = conexion.execute('''
@@ -264,10 +307,11 @@ def obtener_detalle_venta(venta_id):
             WHERE d.venta_id = ?
             ORDER BY d.id
         ''', (venta_id,)).fetchall()
+
         return [dict(fila) for fila in filas]
 
 
-# El módulo de usuarios se encarga del hash, aquí solamente lo guardo.
+# Funciones del módulo de usuarios.
 def crear_usuario(nombre, contrasena_hash, rol):
     with closing(conectar()) as conexion:
         with conexion:
@@ -280,20 +324,43 @@ def crear_usuario(nombre, contrasena_hash, rol):
 
 def obtener_usuario(nombre):
     with closing(conectar()) as conexion:
-        fila = conexion.execute('SELECT * FROM usuarios WHERE nombre = ?', (nombre,)).fetchone()
+        fila = conexion.execute(
+            'SELECT * FROM usuarios WHERE nombre = ?', (nombre,)
+        ).fetchone()
+
         return dict(fila) if fila is not None else None
 
 
-# Agregado por marcos
 def listar_usuarios():
     with closing(conectar()) as conexion:
-        filas = conexion.execute('SELECT id, nombre, rol FROM usuarios ORDER BY nombre').fetchall()
+        filas = conexion.execute(
+            'SELECT id, nombre, rol FROM usuarios ORDER BY nombre'
+        ).fetchall()
+
         return [dict(fila) for fila in filas]
 
 
-# Datos de ejemplo para que el grupo pueda probar las pantallas.
+# Actualizar la contraseña de un usuario.
+def cambiar_contrasena(usuario_id, nueva_contrasena_hash, debe_cambiar_contrasena):
+    with closing(conectar()) as conexion:
+        with conexion:
+            cursor = conexion.execute('''
+                UPDATE usuarios
+                SET contrasena_hash = ?, debe_cambiar_contrasena = ?
+                WHERE id = ?
+            ''', (
+                nueva_contrasena_hash,
+                debe_cambiar_contrasena,
+                usuario_id
+            ))
+
+            return cursor.rowcount > 0
+
+
+# Datos de ejemplo para probar las pantallas.
 def cargar_datos_prueba():
     crear_tablas()
+
     productos = [
         ('Arroz 1 lb', 'Alimentos', 35.0, 50, 10),
         ('Aceite 1 L', 'Alimentos', 180.0, 15, 5),
@@ -301,13 +368,15 @@ def cargar_datos_prueba():
         ('Agua 500 ml', 'Bebidas', 20.0, 30, 10),
         ('Galletas', 'Alimentos', 25.0, 8, 10)
     ]
-    # No agrego los mismos productos cada vez que se ejecuta la prueba.
+
     with closing(conectar()) as conexion:
         with conexion:
             for producto in productos:
                 existe = conexion.execute(
-                    'SELECT id FROM productos WHERE nombre = ?', (producto[0],)
+                    'SELECT id FROM productos WHERE nombre = ?',
+                    (producto[0],)
                 ).fetchone()
+
                 if existe is None:
                     conexion.execute('''
                         INSERT INTO productos (nombre, categoria, precio, stock, stock_minimo)
@@ -315,11 +384,14 @@ def cargar_datos_prueba():
                     ''', producto)
 
 
-# Esto solo se ejecuta al abrir database.py directamente, no desde main.py.
+# Esto solo se ejecuta al abrir database.py directamente.
 if __name__ == '__main__':
     import sys
+
     crear_tablas()
+
     if '--prueba' in sys.argv:
         cargar_datos_prueba()
         print('Datos de prueba guardados.')
+
     print('Base de datos lista.')
