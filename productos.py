@@ -3,6 +3,12 @@ import customtkinter as ctk
 from tkinter import messagebox
 import database as db
 
+try:
+    from PIL import Image, ImageDraw
+    HAY_PILLOW = True
+except ImportError:
+    HAY_PILLOW = False
+
 #Colores
 FONDO = "#CFE3EC"
 LATERAL = "#24566B"
@@ -47,6 +53,40 @@ def fuente(tamano, negrita=False):
     if negrita:
         return ctk.CTkFont(size=tamano, weight="bold")
     return ctk.CTkFont(size=tamano)
+
+
+def linea_redonda(dibujo, puntos, color, grosor):
+    dibujo.line(puntos, fill=color, width=grosor, joint="curve")
+    radio = grosor / 2
+    for x, y in puntos:
+        dibujo.ellipse((x - radio, y - radio, x + radio, y + radio), fill=color)
+
+
+def crear_icono(nombre, color, tamano):
+    if not HAY_PILLOW:
+        return None
+
+    lado = 176
+    grosor = 14
+    imagen = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    dibujo = ImageDraw.Draw(imagen)
+
+    if nombre == "caja":
+        dibujo.rounded_rectangle((18, 30, 158, 68), radius=10, outline=color, width=grosor)
+        dibujo.rounded_rectangle((30, 68, 146, 150), radius=10, outline=color, width=grosor)
+        linea_redonda(dibujo, [(72, 100), (104, 100)], color, grosor)
+    elif nombre == "check":
+        dibujo.ellipse((16, 16, 160, 160), outline=color, width=grosor)
+        linea_redonda(dibujo, [(54, 90), (78, 114), (124, 64)], color, grosor)
+    elif nombre == "bajada":
+        linea_redonda(dibujo, [(22, 50), (70, 98), (98, 70), (150, 122)], color, grosor)
+        linea_redonda(dibujo, [(150, 82), (150, 122), (110, 122)], color, grosor)
+    elif nombre == "cerrar":
+        dibujo.ellipse((16, 16, 160, 160), outline=color, width=grosor)
+        linea_redonda(dibujo, [(62, 62), (114, 114)], color, grosor)
+        linea_redonda(dibujo, [(114, 62), (62, 114)], color, grosor)
+
+    return ctk.CTkImage(light_image=imagen, dark_image=imagen, size=(tamano, tamano))
 
 
 def calcular_estado(stock, minimo):
@@ -132,11 +172,13 @@ class ProductosFrame(ctk.CTkFrame):
         fila_tarjetas = ctk.CTkFrame(self.vista, fg_color="transparent")
         fila_tarjetas.pack(fill="x", pady=(0, 16))
         for i in range(4):
-            fila_tarjetas.grid_columnconfigure(i, weight=1, uniform="tarjeta")
-        self.etiqueta_total = self.crear_tarjeta(fila_tarjetas, 0, "Total productos", "#DFF1EA")
-        self.etiqueta_stock = self.crear_tarjeta(fila_tarjetas, 1, "En stock", "#DFF1EA")
-        self.etiqueta_bajo = self.crear_tarjeta(fila_tarjetas, 2, "Stock bajo", "#FDECD8")
-        self.etiqueta_agotado = self.crear_tarjeta(fila_tarjetas, 3, "Agotados", "#F9DCD3")
+            fila_tarjetas.grid_columnconfigure(i * 2, weight=1, uniform="tarjeta")
+        for i in range(3):
+            fila_tarjetas.grid_columnconfigure(i * 2 + 1, minsize=14)
+        self.etiqueta_total = self.crear_tarjeta(fila_tarjetas, 0, "Total productos", "#DCEBF2", "caja", LATERAL)
+        self.etiqueta_stock = self.crear_tarjeta(fila_tarjetas, 1, "En stock", "#DFF1EA", "check", "#1B6149")
+        self.etiqueta_bajo = self.crear_tarjeta(fila_tarjetas, 2, "Stock bajo", "#FDECD8", "bajada", "#80440C")
+        self.etiqueta_agotado = self.crear_tarjeta(fila_tarjetas, 3, "Agotados", "#F9DCD3", "cerrar", "#8C2D15")
 
         panel_tabla = crear_panel(self.vista)
         panel_tabla.pack(fill="both", expand=True)
@@ -166,18 +208,24 @@ class ProductosFrame(ctk.CTkFrame):
 
         self.actualizar_tabla()
 
-    def crear_tarjeta(self, parent, columna, titulo, color_icono):
-        tarjeta = ctk.CTkFrame(parent, fg_color=PANEL, border_width=1, border_color=BORDE, corner_radius=14)
-        if columna == 0:
-            separacion = 0
-        else:
-            separacion = 14
-        tarjeta.grid(row=0, column=columna, sticky="ew", padx=(separacion, 0))
-        icono = ctk.CTkFrame(tarjeta, width=40, height=40, fg_color=color_icono, corner_radius=10)
-        icono.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=14)
-        numero = ctk.CTkLabel(tarjeta, text="0", font=fuente(22, True), text_color=TEXTO)
-        numero.grid(row=0, column=1, sticky="w")
-        ctk.CTkLabel(tarjeta, text=titulo, font=fuente(13), text_color=TEXTO_SUAVE).grid(row=1, column=1, sticky="w", pady=(0, 8))
+    def crear_tarjeta(self, parent, columna, titulo, color_fondo, nombre_icono, color_icono):
+        tarjeta = ctk.CTkFrame(parent, fg_color=PANEL, border_width=1, border_color=BORDE, corner_radius=14, height=88)
+        tarjeta.grid(row=0, column=columna * 2, sticky="ew")
+
+        contenido = ctk.CTkFrame(tarjeta, fg_color="transparent")
+        contenido.place(relx=0.5, rely=0.5, anchor="center")
+
+        caja = ctk.CTkFrame(contenido, width=48, height=48, fg_color=color_fondo, corner_radius=12)
+        caja.pack(side="left", padx=(0, 14))
+        caja.pack_propagate(False)
+        icono = crear_icono(nombre_icono, color_icono, 24)
+        ctk.CTkLabel(caja, text="", image=icono).place(relx=0.5, rely=0.5, anchor="center")
+
+        textos = ctk.CTkFrame(contenido, fg_color="transparent")
+        textos.pack(side="left")
+        numero = ctk.CTkLabel(textos, text="0", font=fuente(24, True), text_color=TEXTO, anchor="w")
+        numero.pack(anchor="w")
+        ctk.CTkLabel(textos, text=titulo, font=fuente(13), text_color=TEXTO_SUAVE, anchor="w").pack(anchor="w")
         return numero
 
     def actualizar_tabla(self):
