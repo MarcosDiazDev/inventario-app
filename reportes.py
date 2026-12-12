@@ -4,8 +4,11 @@ Autor: Wilcely Almonte
 """
 
 import csv
+import os
+import subprocess
+import sys
 import tkinter as tk
-from datetime import datetime
+from datetime import datetime, timedelta
 import customtkinter as ctk
 from tkinter import filedialog, messagebox
 
@@ -40,6 +43,9 @@ REP_GENERAL = "Inventario general"
 REP_REPONER = "Productos por reponer"
 REP_MOVIMIENTOS = "Movimientos de stock"
 REP_VENTAS = "Ventas realizadas"  # Agregado por marcos
+
+# Los reportes que usan el rango de fechas
+REPORTES_CON_FECHAS = (REP_MOVIMIENTOS, REP_VENTAS)
 
 DESCRIPCIONES = {
     REP_GENERAL: "Todos los productos con su categoría, precio, stock, estado y valor en inventario.",
@@ -94,6 +100,26 @@ def color_estado(estado):
     return LATERAL
 
 
+def filtrar_por_fecha(registros, desde, hasta):
+    # Dejo solo los registros que están dentro del rango de fechas
+    resultado = []
+    for r in registros:
+        dia = str(r["fecha"])[:10]
+        if desde and dia < desde.isoformat():
+            continue
+        if hasta and dia > hasta.isoformat():
+            continue
+        resultado.append(r)
+    return resultado
+
+
+def coincide_busqueda(texto, *campos):
+    # Reviso si lo que escribieron aparece en alguno de los campos
+    if not texto:
+        return True
+    return any(texto in str(campo).lower() for campo in campos)
+
+
 def preparar_datos_prueba():
     # Solo se usa al correr este archivo solo 
     # Dentro de la app no se llama, así que no mete datos falsos.
@@ -115,6 +141,28 @@ def preparar_datos_prueba():
 
 
 # ---------------------------------------------------------------- ayudas
+def leer_fecha(texto):
+    # Si el campo está vacío no hay límite, y si está mal escrito digo que no es válida
+    texto = texto.strip()
+    if not texto:
+        return None, True
+    try:
+        return datetime.strptime(texto, "%d/%m/%Y").date(), True
+    except ValueError:
+        return None, False
+
+
+def texto_periodo(desde, hasta):
+    # Texto del período que sale en el resumen y en el PDF
+    if desde and hasta:
+        return f"{desde:%d/%m/%Y} al {hasta:%d/%m/%Y}"
+    if desde:
+        return f"desde {desde:%d/%m/%Y}"
+    if hasta:
+        return f"hasta {hasta:%d/%m/%Y}"
+    return "todo el historial"
+
+
 def formatear(valor, tipo):
     if tipo == "m":
         return f"{MONEDA}{valor:,.2f}"
@@ -134,6 +182,19 @@ def ajustar_texto(pdf, valor, ancho):
     return texto
 
 
+def abrir_archivo(ruta):
+    # Abro el archivo exportado con el programa que tenga la computadora
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(ruta)
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", ruta])
+        else:
+            subprocess.Popen(["xdg-open", ruta])
+    except Exception:
+        pass
+
+
 def fuente(tamano, negrita=False):
     if negrita:
         return ctk.CTkFont(size=tamano, weight="bold")
@@ -144,20 +205,20 @@ def crear_panel(parent):
     return ctk.CTkFrame(parent, fg_color=PANEL, corner_radius=14)
 
 
-def crear_boton_principal(parent, texto, comando):
+def crear_boton_principal(parent, texto, comando, ancho=140, alto=40):
     return ctk.CTkButton(
-        parent, text=texto, command=comando,
+        parent, text=texto, command=comando, width=ancho, height=alto,
         fg_color=LATERAL, hover_color="#1B4455", text_color="white",
-        corner_radius=22, height=40,
+        corner_radius=22,
     )
 
 
-def crear_boton_secundario(parent, texto, comando):
+def crear_boton_secundario(parent, texto, comando, ancho=140, alto=40):
     return ctk.CTkButton(
-        parent, text=texto, command=comando,
+        parent, text=texto, command=comando, width=ancho, height=alto,
         fg_color="white", hover_color=FONDO, text_color=TEXTO,
         border_width=1, border_color=BORDE,
-        corner_radius=22, height=40,
+        corner_radius=22,
     )
 
 
@@ -174,6 +235,14 @@ def crear_menu(parent, valores, comando=None, ancho=200):
     if valores:
         menu.set(valores[0])
     return menu
+
+
+def crear_entrada(parent, ayuda, ancho, alto=40):
+    # Caja de texto con el mismo estilo que el desplegable
+    return ctk.CTkEntry(
+        parent, placeholder_text=ayuda, width=ancho, height=alto, corner_radius=20,
+        border_width=1, border_color=BORDE, fg_color="white", text_color=TEXTO,
+    )
 
 
 def mostrar_error_archivo(error):
@@ -197,6 +266,8 @@ class ReportesFrame(ctk.CTkFrame):
         self.datos_stock = []
         self.datos_categoria = []
         self.titulo_stock = "Productos con menos stock"
+        # Guarda la búsqueda en espera para no redibujar con cada letra
+        self.pendiente = None
 
         vista = ctk.CTkFrame(self, fg_color="transparent")
         vista.pack(fill="both", expand=True, padx=20, pady=20)
@@ -208,7 +279,7 @@ class ReportesFrame(ctk.CTkFrame):
         textos.pack(side="left", padx=20, pady=14)
         ctk.CTkLabel(textos, text="Reportes", font=fuente(22, True), text_color=TEXTO).pack(anchor="w")
         ctk.CTkLabel(
-            textos, text="Resumen del inventario y reportes de productos y movimientos de stock",
+            textos, text="Resumen del inventario, reportes de productos y movimientos de stock",
             font=fuente(13), text_color=TEXTO_SUAVE,
         ).pack(anchor="w")
         crear_boton_secundario(encabezado, "Actualizar", self.actualizar).pack(side="right", padx=20)
@@ -231,8 +302,38 @@ class ReportesFrame(ctk.CTkFrame):
         self.menu_filtro = crear_menu(barra, [TODAS], lambda valor: self.mostrar_reporte(), 210)
         self.menu_filtro.pack(side="left", padx=12)
 
+        # Buscador: filtra por producto, y en ventas por usuario o número
+        self.entrada_buscar = crear_entrada(barra, "Buscar producto o usuario", 220)
+        self.entrada_buscar.pack(side="left")
+        self.entrada_buscar.bind("<KeyRelease>", self.al_buscar)
+
         crear_boton_principal(barra, "Exportar a PDF", self.exportar_pdf).pack(side="right")
         crear_boton_secundario(barra, "Exportar a CSV", self.exportar_csv).pack(side="right", padx=8)
+
+        # Fila de fechas, solo aparece en los reportes que la usan
+        self.fila_fechas = ctk.CTkFrame(tab, fg_color="transparent")
+        ctk.CTkLabel(self.fila_fechas, text="Desde:", font=fuente(13), text_color=TEXTO).pack(
+            side="left", padx=(4, 6)
+        )
+        self.entrada_desde = crear_entrada(self.fila_fechas, "dd/mm/aaaa", 120, 36)
+        self.entrada_desde.pack(side="left")
+        ctk.CTkLabel(self.fila_fechas, text="Hasta:", font=fuente(13), text_color=TEXTO).pack(
+            side="left", padx=(14, 6)
+        )
+        self.entrada_hasta = crear_entrada(self.fila_fechas, "dd/mm/aaaa", 120, 36)
+        self.entrada_hasta.pack(side="left")
+        for entrada in (self.entrada_desde, self.entrada_hasta):
+            entrada.bind("<Return>", lambda evento: self.mostrar_reporte())
+        crear_boton_secundario(self.fila_fechas, "Aplicar", self.mostrar_reporte, 90, 34).pack(
+            side="left", padx=(14, 4)
+        )
+        crear_boton_secundario(self.fila_fechas, "Últimos 7 días", lambda: self.poner_rango(7), 120, 34).pack(
+            side="left", padx=4
+        )
+        crear_boton_secundario(self.fila_fechas, "Últimos 30 días", lambda: self.poner_rango(30), 130, 34).pack(
+            side="left", padx=4
+        )
+        crear_boton_secundario(self.fila_fechas, "Limpiar", self.limpiar_fechas, 90, 34).pack(side="left", padx=4)
 
         self.lbl_descripcion = ctk.CTkLabel(
             tab, text="", font=fuente(13), text_color=TEXTO_SUAVE, anchor="w", justify="left"
@@ -240,14 +341,62 @@ class ReportesFrame(ctk.CTkFrame):
         self.lbl_descripcion.pack(fill="x", padx=4, pady=(4, 0))
 
         self.lbl_resumen = ctk.CTkLabel(tab, text="", font=fuente(14, True), text_color=TEXTO, anchor="w")
-        self.lbl_resumen.pack(fill="x", padx=4, pady=(2, 6))
+        self.lbl_resumen.pack(fill="x", padx=4, pady=(2, 0))
+
+        # Mensaje en rojo para avisos, por ejemplo una fecha mal escrita
+        self.lbl_aviso = ctk.CTkLabel(
+            tab, text="", font=fuente(12), text_color="#8C2D15", anchor="w", height=16
+        )
+        self.lbl_aviso.pack(fill="x", padx=4, pady=(2, 6))
 
         self.tabla = ctk.CTkScrollableFrame(tab, fg_color="white", corner_radius=10)
         self.tabla.pack(fill="both", expand=True)
 
+    def actualizar_controles(self):
+        # Muestro la fila de fechas solo si el reporte la necesita
+        if self.menu_reporte.get() in REPORTES_CON_FECHAS:
+            self.fila_fechas.pack(fill="x", pady=(0, 4), before=self.lbl_descripcion)
+        else:
+            self.fila_fechas.pack_forget()
+            self.lbl_aviso.configure(text="")
+
     def al_cambiar_reporte(self, valor):
         self.configurar_filtro()
         self.mostrar_reporte()
+
+    def al_buscar(self, evento=None):
+        # Espero un poquito después de la última letra para que no se ponga lento
+        if self.pendiente is not None:
+            self.after_cancel(self.pendiente)
+        self.pendiente = self.after(300, self.mostrar_reporte)
+
+    def poner_rango(self, dias):
+        # Pongo las fechas de los últimos días (contando hoy)
+        hoy = datetime.now().date()
+        desde = hoy - timedelta(days=dias - 1)
+        self.entrada_desde.delete(0, "end")
+        self.entrada_desde.insert(0, desde.strftime("%d/%m/%Y"))
+        self.entrada_hasta.delete(0, "end")
+        self.entrada_hasta.insert(0, hoy.strftime("%d/%m/%Y"))
+        self.mostrar_reporte()
+
+    def limpiar_fechas(self):
+        self.entrada_desde.delete(0, "end")
+        self.entrada_hasta.delete(0, "end")
+        self.mostrar_reporte()
+
+    def obtener_rango(self):
+        # Leo las fechas escritas y si hay un error aviso y no filtro
+        desde, desde_valida = leer_fecha(self.entrada_desde.get())
+        hasta, hasta_valida = leer_fecha(self.entrada_hasta.get())
+        if not desde_valida or not hasta_valida:
+            self.lbl_aviso.configure(text="Fecha no válida. Usa el formato dd/mm/aaaa, por ejemplo 25/12/2026.")
+            return None, None
+        if desde and hasta and desde > hasta:
+            self.lbl_aviso.configure(text="La fecha Desde no puede ser mayor que la fecha Hasta.")
+            return None, None
+        self.lbl_aviso.configure(text="")
+        return desde, hasta
 
     def configurar_filtro(self):
         if self.menu_reporte.get() == REP_MOVIMIENTOS:
@@ -267,10 +416,20 @@ class ReportesFrame(ctk.CTkFrame):
         # Arma el reporte elegido. Lo usan la vista previa, el CSV y el PDF.
         nombre = self.menu_reporte.get()
         filtro = self.menu_filtro.get()
+        texto = self.entrada_buscar.get().strip().lower()
+
+        # Los reportes con fechas leen el rango que escribieron
+        desde = None
+        hasta = None
+        periodo = ""
+        if nombre in REPORTES_CON_FECHAS:
+            desde, hasta = self.obtener_rango()
+            periodo = texto_periodo(desde, hasta)
 
         if nombre == REP_MOVIMIENTOS:
             tipo = None if filtro == TODOS_TIPOS else filtro
-            movimientos = obtener_movimientos(tipo)
+            movimientos = filtrar_por_fecha(obtener_movimientos(tipo), desde, hasta)
+            movimientos = [m for m in movimientos if coincide_busqueda(texto, m["producto"], m["usuario"])]
             columnas = [
                 ("Fecha", "t", 36), ("Producto", "t", 42), ("Tipo", "t", 20),
                 ("Cantidad", "t", 22), ("Usuario", "t", 28), ("Nota", "t", 42),
@@ -284,14 +443,16 @@ class ReportesFrame(ctk.CTkFrame):
                 f"Movimientos: {len(movimientos)}",
                 f"Entradas: {entradas}",
                 f"Salidas: {len(movimientos) - entradas}",
+                f"Período: {periodo}",
             ]
             titulo = "Reporte de movimientos de stock"
             archivo = "reporte_movimientos"
         # Agregado por marcos: reporte de ventas
         elif nombre == REP_VENTAS:
-            ventas = obtener_ventas()
+            ventas = filtrar_por_fecha(obtener_ventas(), desde, hasta)
             if filtro != TODOS_USUARIOS:
                 ventas = [v for v in ventas if v["usuario"] == filtro]
+            ventas = [v for v in ventas if coincide_busqueda(texto, v["usuario"], v["id"], f"#{v['id']}")]
             columnas = [
                 ("Venta", "t", 22), ("Fecha", "t", 45), ("Usuario", "t", 45),
                 ("Artículos", "t", 30), ("Total", "m", 40),
@@ -303,13 +464,15 @@ class ReportesFrame(ctk.CTkFrame):
                 f"Ventas: {len(filas)}",
                 f"Ingresos: {MONEDA}{ingresos:,.2f}",
                 f"Venta promedio: {MONEDA}{promedio:,.2f}",
+                f"Período: {periodo}",
             ]
             titulo = "Reporte de ventas"
             archivo = "reporte_ventas"
         else:
-            productos = obtener_productos()
-            if filtro != TODAS:
-                productos = [p for p in productos if p["categoria"] == filtro]
+            productos = [
+                p for p in obtener_productos()
+                if (filtro == TODAS or p["categoria"] == filtro) and coincide_busqueda(texto, p["nombre"])
+            ]
 
             if nombre == REP_REPONER:
                 productos = [p for p in productos if p["stock"] <= p["stock_minimo"]]
@@ -343,6 +506,7 @@ class ReportesFrame(ctk.CTkFrame):
         return {
             "nombre": nombre,
             "filtro": filtro,
+            "busqueda": texto,
             "titulo": titulo,
             "archivo": archivo,
             "descripcion": DESCRIPCIONES[nombre],
@@ -352,6 +516,8 @@ class ReportesFrame(ctk.CTkFrame):
         }
 
     def mostrar_reporte(self):
+        self.pendiente = None
+        self.actualizar_controles()
         reporte = self.construir_reporte()
         columnas = reporte["columnas"]
         filas = reporte["filas"]
@@ -397,18 +563,29 @@ class ReportesFrame(ctk.CTkFrame):
         self.mostrar_reporte()
 
     # ------------------------------------------------------------ exportar
-    def exportar_csv(self):
+    def preparar_exportacion(self, extension, tipos):
+        # Armo el reporte y pregunto dónde guardarlo. Si no hay datos no exporto
         reporte = self.construir_reporte()
         if not reporte["filas"]:
             messagebox.showwarning("Sin datos", "No hay datos para exportar con este reporte y filtro.")
-            return
-
+            return None, None
         ruta = filedialog.asksaveasfilename(
-            defaultextension=".csv",
-            filetypes=[("Archivo CSV", "*.csv")],
-            initialfile=f"{reporte['archivo']}.csv",
+            defaultextension=extension,
+            filetypes=tipos,
+            initialfile=f"{reporte['archivo']}{extension}",
         )
         if not ruta:
+            return None, None
+        return reporte, ruta
+
+    def terminar_exportacion(self, ruta):
+        # Abro el archivo que acabo de guardar y aviso dónde quedó
+        abrir_archivo(ruta)
+        messagebox.showinfo("Listo", f"Reporte guardado en:\n{ruta}")
+
+    def exportar_csv(self):
+        reporte, ruta = self.preparar_exportacion(".csv", [("Archivo CSV", "*.csv")])
+        if reporte is None:
             return
 
         columnas = reporte["columnas"]
@@ -424,24 +601,15 @@ class ReportesFrame(ctk.CTkFrame):
             mostrar_error_archivo(error)
             return
 
-        messagebox.showinfo("Listo", "Reporte exportado correctamente.")
+        self.terminar_exportacion(ruta)
 
     def exportar_pdf(self):
         if FPDF is None:
             messagebox.showerror("Falta instalar", "Instala la librería con: pip install fpdf2")
             return
 
-        reporte = self.construir_reporte()
-        if not reporte["filas"]:
-            messagebox.showwarning("Sin datos", "No hay datos para exportar con este reporte y filtro.")
-            return
-
-        ruta = filedialog.asksaveasfilename(
-            defaultextension=".pdf",
-            filetypes=[("Archivo PDF", "*.pdf")],
-            initialfile=f"{reporte['archivo']}.pdf",
-        )
-        if not ruta:
+        reporte, ruta = self.preparar_exportacion(".pdf", [("Archivo PDF", "*.pdf")])
+        if reporte is None:
             return
 
         columnas = reporte["columnas"]
@@ -463,6 +631,8 @@ class ReportesFrame(ctk.CTkFrame):
 
         pdf.set_font("Helvetica", "", 11)
         pdf.cell(0, 8, texto_pdf(f"Filtro: {reporte['filtro']}"), new_x="LMARGIN", new_y="NEXT")
+        if reporte["busqueda"]:
+            pdf.cell(0, 8, texto_pdf(f"Búsqueda: {reporte['busqueda']}"), new_x="LMARGIN", new_y="NEXT")
         for linea in reporte["resumen"]:
             pdf.cell(0, 8, texto_pdf(linea), new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
@@ -490,7 +660,7 @@ class ReportesFrame(ctk.CTkFrame):
             mostrar_error_archivo(error)
             return
 
-        messagebox.showinfo("Listo", "PDF exportado correctamente.")
+        self.terminar_exportacion(ruta)
 
 
 if __name__ == "__main__":
