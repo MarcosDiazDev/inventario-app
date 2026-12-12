@@ -47,9 +47,9 @@ class VentasFrame(ctk.CTkFrame):
     def __init__(self, parent, usuario):
         super().__init__(parent, fg_color=FONDO)
         self.usuario = usuario
-        self.productos = {}   # id -> producto (dict)
-        self.opciones = {}    # texto del combobox -> id del producto
-        self.carrito = {}     # id del producto -> cantidad
+        self.productos = {}               # id -> producto (dict)
+        self.producto_seleccionado_id = None
+        self.carrito = {}                 # id del producto -> cantidad
 
         vista = ctk.CTkFrame(self, fg_color="transparent")
         vista.pack(fill="both", expand=True, padx=20, pady=20)
@@ -91,25 +91,25 @@ class VentasFrame(ctk.CTkFrame):
         ctk.CTkLabel(izq, text="Agregar producto", font=fuente(16, True), text_color=TEXTO).pack(
             anchor="w", pady=(4, 8))
 
+        ctk.CTkLabel(izq, text="Producto", font=fuente(13, True), text_color=TEXTO_SUAVE).pack(
+            anchor="w", pady=(2, 4))
         self.entrada_busqueda = ctk.CTkEntry(
-            izq, placeholder_text="Buscar por nombre o categoría", height=38, corner_radius=12,
-            border_color=BORDE, fg_color="white", text_color=TEXTO,
+            izq, placeholder_text="Escribe para buscar por nombre o categoría...", height=38,
+            corner_radius=12, border_color=BORDE, fg_color="white", text_color=TEXTO,
         )
         self.entrada_busqueda.pack(fill="x")
         self.entrada_busqueda.bind("<KeyRelease>", self.filtrar)
+        self.entrada_busqueda.bind("<FocusIn>", self.mostrar_sugerencias)
+        self.entrada_busqueda.bind("<Return>", self.elegir_primera_sugerencia)
 
-        ctk.CTkLabel(izq, text="Producto", font=fuente(13, True), text_color=TEXTO_SUAVE).pack(
-            anchor="w", pady=(10, 0))
-        self.combo = ctk.CTkComboBox(
-            izq, values=[""], state="readonly", height=40, corner_radius=20,
-            border_width=1, border_color=BORDE, fg_color="white", button_color=BORDE,
-            button_hover_color=BORDE, text_color=TEXTO, font=fuente(13),
-            dropdown_font=fuente(13), dropdown_fg_color="white",
-            dropdown_hover_color=FONDO, dropdown_text_color=TEXTO, command=self.al_elegir,
+        self.lista_sugerencias = ctk.CTkScrollableFrame(
+            izq, height=130, fg_color="white", border_width=1, border_color=BORDE, corner_radius=12
         )
-        self.combo.pack(fill="x", pady=(4, 0))
+        self._sugerencias_visibles = False
+        self._primer_sugerencia = None
+
         self.lbl_info = ctk.CTkLabel(izq, text="", font=fuente(13), text_color=TEXTO_SUAVE)
-        self.lbl_info.pack(anchor="w", pady=(4, 0))
+        self.lbl_info.pack(anchor="w", pady=(6, 0))
 
         ctk.CTkLabel(izq, text="Cantidad", font=fuente(13, True), text_color=TEXTO_SUAVE).pack(
             anchor="w", pady=(10, 0))
@@ -150,33 +150,97 @@ class VentasFrame(ctk.CTkFrame):
 
     def cargar_productos(self):
         self.productos = {p["id"]: p for p in db.listar_productos()}
+        if self.producto_seleccionado_id not in self.productos:
+            self.producto_seleccionado_id = None
+        self.actualizar_info_producto()
+
+    def _ocultar_sugerencias(self):
+        if self._sugerencias_visibles:
+            self.lista_sugerencias.pack_forget()
+            self._sugerencias_visibles = False
+
+    def _mostrar_panel_sugerencias(self):
+        if not self._sugerencias_visibles:
+            self.lista_sugerencias.pack(fill="x", pady=(4, 0), before=self.lbl_info)
+            self._sugerencias_visibles = True
+
+    def mostrar_sugerencias(self, evento=None):
         self.filtrar()
 
     def filtrar(self, evento=None):
-        """Llena el combobox con los productos que tienen stock y coinciden con la búsqueda."""
-        texto = self.entrada_busqueda.get().strip().lower()
-        self.opciones = {}
-        for p in self.productos.values():
-            if p["stock"] <= 0:
-                continue
-            if texto and texto not in p["nombre"].lower() and texto not in p["categoria"].lower():
-                continue
-            etiqueta = f"{p['nombre']} - {dinero(p['precio'])}"
-            if etiqueta in self.opciones:
-                etiqueta += f" #{p['id']}"
-            self.opciones[etiqueta] = p["id"]
-        valores = list(self.opciones) or ["Sin productos disponibles"]
-        self.combo.configure(values=valores)
-        self.combo.set(valores[0])
-        self.al_elegir()
+        """Consulta la base de datos y muestra sugerencias mientras el usuario escribe."""
+        if evento is not None and evento.keysym in ("Return", "Tab", "Shift_L", "Shift_R", "Escape"):
+            if evento.keysym == "Escape":
+                self._ocultar_sugerencias()
+            return
 
-    def al_elegir(self, valor=None):
-        producto_id = self.opciones.get(self.combo.get())
-        if producto_id is None:
+        texto = self.entrada_busqueda.get().strip()
+        if self.producto_seleccionado_id is not None:
+            actual = self.productos.get(self.producto_seleccionado_id)
+            if actual is None or actual["nombre"].lower() != texto.lower():
+                self.producto_seleccionado_id = None
+                self.actualizar_info_producto()
+
+        for widget in self.lista_sugerencias.winfo_children():
+            widget.destroy()
+        self._primer_sugerencia = None
+
+        productos_db = db.listar_productos(texto or None)
+        self.productos.update({p["id"]: p for p in productos_db})
+        coincidencias = [p for p in productos_db if p["stock"] > 0][:15]
+
+        if not coincidencias:
+            ctk.CTkLabel(
+                self.lista_sugerencias,
+                text="Sin productos disponibles con ese criterio.",
+                font=fuente(12),
+                text_color=TEXTO_SUAVE,
+            ).pack(anchor="w", padx=8, pady=6)
+            self._mostrar_panel_sugerencias()
+            return
+
+        self._primer_sugerencia = coincidencias[0]
+        for p in coincidencias:
+            libres = p["stock"] - self.carrito.get(p["id"], 0)
+            etiqueta = f"{p['nombre']} ({p['categoria']}) · {dinero(p['precio'])} · Disp: {libres}"
+            ctk.CTkButton(
+                self.lista_sugerencias,
+                text=etiqueta,
+                anchor="w",
+                height=30,
+                corner_radius=8,
+                fg_color="transparent",
+                hover_color=FONDO,
+                text_color=TEXTO,
+                font=fuente(12),
+                command=lambda prod=p: self.seleccionar_producto(prod),
+            ).pack(fill="x", pady=1)
+
+        self._mostrar_panel_sugerencias()
+
+    def elegir_primera_sugerencia(self, evento=None):
+        if self._sugerencias_visibles and self._primer_sugerencia is not None:
+            self.seleccionar_producto(self._primer_sugerencia)
+
+    def seleccionar_producto(self, producto):
+        self.producto_seleccionado_id = producto["id"]
+        self.productos[producto["id"]] = producto
+        self.entrada_busqueda.delete(0, "end")
+        self.entrada_busqueda.insert(0, producto["nombre"])
+        self._ocultar_sugerencias()
+        self.actualizar_info_producto()
+        self.entrada_cantidad.focus_set()
+        self.entrada_cantidad.select_range(0, "end")
+
+    def actualizar_info_producto(self):
+        if self.producto_seleccionado_id is None:
             self.lbl_info.configure(text="")
             return
-        p = self.productos[producto_id]
-        libres = p["stock"] - self.carrito.get(producto_id, 0)
+        p = self.productos.get(self.producto_seleccionado_id)
+        if p is None:
+            self.lbl_info.configure(text="")
+            return
+        libres = p["stock"] - self.carrito.get(self.producto_seleccionado_id, 0)
         self.lbl_info.configure(text=f"Precio: {dinero(p['precio'])}   |   Disponible: {libres}")
 
     def error(self, texto):
@@ -184,10 +248,19 @@ class VentasFrame(ctk.CTkFrame):
 
     def agregar(self):
         self.error("")
-        producto_id = self.opciones.get(self.combo.get())
+        producto_id = self.producto_seleccionado_id
         if producto_id is None:
-            self.error("Elige un producto.")
-            return
+            texto = self.entrada_busqueda.get().strip().lower()
+            coincidencias = [
+                p for p in db.listar_productos(texto or None)
+                if p["stock"] > 0 and p["nombre"].lower() == texto
+            ]
+            if len(coincidencias) == 1:
+                producto_id = coincidencias[0]["id"]
+                self.productos[producto_id] = coincidencias[0]
+            else:
+                self.error("Busca y selecciona un producto de las sugerencias.")
+                return
         try:
             cantidad = int(self.entrada_cantidad.get().strip())
         except ValueError:
@@ -204,10 +277,14 @@ class VentasFrame(ctk.CTkFrame):
             return
 
         self.carrito[producto_id] = en_carrito + cantidad
+        self.producto_seleccionado_id = None
+        self.entrada_busqueda.delete(0, "end")
         self.entrada_cantidad.delete(0, "end")
         self.entrada_cantidad.insert(0, "1")
+        self._ocultar_sugerencias()
         self.refrescar_carrito()
-        self.al_elegir()
+        self.actualizar_info_producto()
+        self.entrada_busqueda.focus_set()
 
     def refrescar_carrito(self):
         self.tabla_carrito.delete(*self.tabla_carrito.get_children())
@@ -233,13 +310,13 @@ class VentasFrame(ctk.CTkFrame):
             self.carrito.pop(int(iid), None)
         self.error("")
         self.refrescar_carrito()
-        self.al_elegir()
+        self.actualizar_info_producto()
 
     def vaciar(self):
         self.carrito.clear()
         self.error("")
         self.refrescar_carrito()
-        self.al_elegir()
+        self.actualizar_info_producto()
 
     def cobrar(self):
         self.error("")
