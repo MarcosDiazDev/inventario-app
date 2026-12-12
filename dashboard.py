@@ -182,7 +182,7 @@ def dibujar_tendencia(canvas, datos):
                                     fill=LATERAL, outline="")
             if espacio >= 44:
                 canvas.create_text(cx, base - altura - 8, text=dinero_corto(valor),
-                                   fill=TEXTO, font=FUENTE_CHICA)
+                        fill=TEXTO, font=FUENTE_CHICA)
         if i % paso == 0:
             canvas.create_text(cx, base + 12, text=etiqueta, fill=TEXTO_SUAVE, font=FUENTE_CHICA)
 
@@ -200,21 +200,21 @@ def dibujar_donut(canvas, partes, total):
 
     if total == 0:
         canvas.create_oval(cx - radio, cy - radio, cx + radio, cy + radio,
-                           outline=BORDE, width=grosor)
+                outline=BORDE, width=grosor)
         canvas.create_text(cx, cy, text="Sin productos", fill=TEXTO_SUAVE, font=FUENTE_CHICA)
         return
 
     con_datos = [(nombre, cantidad, color) for nombre, cantidad, color in partes if cantidad > 0]
     if len(con_datos) == 1:
         canvas.create_oval(cx - radio, cy - radio, cx + radio, cy + radio,
-                           outline=con_datos[0][2], width=grosor)
+                outline=con_datos[0][2], width=grosor)
     else:
         inicio = 90.0
         for _nombre, cantidad, color in con_datos:
             extension = -360.0 * cantidad / total
             canvas.create_arc(cx - radio, cy - radio, cx + radio, cy + radio,
-                              start=inicio, extent=extension, style="arc",
-                              outline=color, width=grosor)
+                            start=inicio, extent=extension, style="arc",
+                            outline=color, width=grosor)
             inicio += extension
 
     canvas.create_text(cx, cy - 6, text=str(total), fill=TEXTO, font=("Arial", 16, "bold"))
@@ -230,7 +230,7 @@ def dibujar_donut(canvas, partes, total):
         canvas.create_rectangle(x, y - 7, x + 14, y + 7, fill=color, outline="")
         canvas.create_text(x + 22, y - 6, text=nombre, anchor="w", fill=TEXTO, font=("Arial", 10, "bold"))
         canvas.create_text(x + 22, y + 10, text=f"{cantidad} · {pct:.0f}%", anchor="w",
-                           fill=TEXTO_SUAVE, font=FUENTE_CHICA)
+                        fill=TEXTO_SUAVE, font=FUENTE_CHICA)
         y += alto_fila
 
 
@@ -255,7 +255,7 @@ def dibujar_barras(canvas, datos, vacio):
     for i, (etiqueta, valor, color, texto) in enumerate(datos):
         y = 4 + alto_fila * (i + 0.5)
         canvas.create_text(izq - 8, y, text=recortar(etiqueta, chars), anchor="e",
-                           fill=TEXTO, font=FUENTE_CHICA)
+                    fill=TEXTO, font=FUENTE_CHICA)
         largo = ancho_max * valor / mayor
         canvas.create_rectangle(izq, y - grosor / 2, izq + max(largo, 2), y + grosor / 2,
                                 fill=color, outline="")
@@ -281,8 +281,7 @@ class DashboardFrame(ctk.CTkFrame):
     # ------------------------------------------------------------ armado
     def _construir(self):
         self.grid_columnconfigure(0, weight=1)
-        self.grid_rowconfigure(2, weight=3)
-        self.grid_rowconfigure(3, weight=2)
+        self.grid_rowconfigure(2, weight=1)
 
         # Encabezado
         encabezado = ctk.CTkFrame(self, fg_color=PANEL, corner_radius=14)
@@ -313,8 +312,11 @@ class DashboardFrame(ctk.CTkFrame):
             indicadores, 3, "Requieren atención", COLOR_AGOTADO)
 
         # Fila central: tendencia + estado del inventario
-        central = ctk.CTkFrame(self, fg_color="transparent")
-        central.grid(row=2, column=0, sticky="nsew", pady=(0, 12))
+        zona = ctk.CTkFrame(self, fg_color="transparent")
+        zona.grid(row=2, column=0, sticky="nsew")
+
+        central = ctk.CTkFrame(zona, fg_color="transparent")
+        central.place(relx=0, rely=0, relwidth=1, relheight=0.52)
         central.grid_columnconfigure(0, weight=3, uniform="central")
         central.grid_columnconfigure(1, weight=2, uniform="central")
         central.grid_rowconfigure(0, weight=1)
@@ -328,8 +330,8 @@ class DashboardFrame(ctk.CTkFrame):
         panel_estado.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
 
         # Fila inferior: más vendidos, valor por categoría, alertas
-        inferior = ctk.CTkFrame(self, fg_color="transparent")
-        inferior.grid(row=3, column=0, sticky="nsew")
+        inferior = ctk.CTkFrame(zona, fg_color="transparent")
+        inferior.place(relx=0, rely=0.54, relwidth=1, relheight=0.46)
         for i in range(3):
             inferior.grid_columnconfigure(i, weight=1, uniform="inferior")
         inferior.grid_rowconfigure(0, weight=1)
@@ -349,21 +351,21 @@ class DashboardFrame(ctk.CTkFrame):
         cabecera = ctk.CTkFrame(panel_alertas, fg_color="transparent")
         cabecera.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 0))
         ctk.CTkLabel(cabecera, text="Alertas de reposición", font=fuente(15, True),
-                     text_color=TEXTO, anchor="w").pack(anchor="w")
+                    text_color=TEXTO, anchor="w").pack(anchor="w")
         self.lbl_alertas = ctk.CTkLabel(cabecera, text="", font=fuente(12),
                                         text_color=TEXTO_SUAVE, anchor="w")
         self.lbl_alertas.pack(anchor="w")
-        self.lista_alertas = ctk.CTkScrollableFrame(panel_alertas, fg_color="transparent")
+        self.lista_alertas = ctk.CTkScrollableFrame(panel_alertas, fg_color="transparent", height=10)
         self.lista_alertas.grid(row=1, column=0, sticky="nsew", padx=8, pady=(6, 10))
 
     def _indicador(self, parent, columna, titulo, color):
         tarjeta = ctk.CTkFrame(parent, fg_color=PANEL, border_width=1,
-                               border_color=BORDE, corner_radius=14)
+                            border_color=BORDE, corner_radius=14)
         tarjeta.grid(row=0, column=columna, sticky="nsew", padx=(0 if columna == 0 else 12, 0))
         ctk.CTkFrame(tarjeta, height=4, fg_color=color, corner_radius=2).pack(
             fill="x", padx=16, pady=(12, 0))
         ctk.CTkLabel(tarjeta, text=titulo, font=fuente(13), text_color=TEXTO_SUAVE,
-                     anchor="w").pack(anchor="w", padx=16, pady=(8, 0))
+                    anchor="w").pack(anchor="w", padx=16, pady=(8, 0))
         valor = ctk.CTkLabel(tarjeta, text="0", font=fuente(24, True), text_color=TEXTO, anchor="w")
         valor.pack(anchor="w", padx=16)
         subtitulo = ctk.CTkLabel(tarjeta, text="", font=fuente(12), text_color=TEXTO_SUAVE, anchor="w")
@@ -377,10 +379,10 @@ class DashboardFrame(ctk.CTkFrame):
         cabecera = ctk.CTkFrame(panel, fg_color="transparent")
         cabecera.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 0))
         ctk.CTkLabel(cabecera, text=titulo, font=fuente(15, True), text_color=TEXTO,
-                     anchor="w").pack(anchor="w")
+                    anchor="w").pack(anchor="w")
         ctk.CTkLabel(cabecera, text=subtitulo, font=fuente(12), text_color=TEXTO_SUAVE,
-                     anchor="w").pack(anchor="w")
-        canvas = tk.Canvas(panel, bg="white", highlightthickness=0)
+                    anchor="w").pack(anchor="w")
+        canvas = tk.Canvas(panel, bg="white", highlightthickness=0, height=1)
         canvas.grid(row=1, column=0, sticky="nsew", padx=12, pady=(6, 12))
         canvas.bind("<Configure>", self.redibujar)
         return panel, canvas
@@ -413,7 +415,7 @@ class DashboardFrame(ctk.CTkFrame):
         if not alertas:
             self.lbl_alertas.configure(text="Todo el inventario está sobre el mínimo")
             ctk.CTkLabel(self.lista_alertas, text="No hay productos que reponer.",
-                         font=fuente(13), text_color=TEXTO_SUAVE).pack(pady=20)
+                        font=fuente(13), text_color=TEXTO_SUAVE).pack(pady=20)
             return
 
         self.lbl_alertas.configure(text=f"{len(alertas)} producto(s) necesitan reposición")
@@ -428,7 +430,7 @@ class DashboardFrame(ctk.CTkFrame):
         textos = ctk.CTkFrame(fila, fg_color="transparent")
         textos.grid(row=0, column=0, sticky="ew", padx=12, pady=8)
         ctk.CTkLabel(textos, text=recortar(producto["nombre"], 28), font=fuente(13, True),
-                     text_color=TEXTO, anchor="w").pack(anchor="w", fill="x")
+                    text_color=TEXTO, anchor="w").pack(anchor="w", fill="x")
         ctk.CTkLabel(
             textos,
             text=f"{producto['categoria']} · stock {producto['stock']} de mínimo {producto['stock_minimo']}",
@@ -437,7 +439,7 @@ class DashboardFrame(ctk.CTkFrame):
 
         fondo, letra = COLORES_ESTADO[estado]
         ctk.CTkLabel(fila, text=estado, font=fuente(11, True), text_color=letra,
-                     fg_color=fondo, corner_radius=10, height=24, width=90).grid(
+                    fg_color=fondo, corner_radius=10, height=24, width=90).grid(
             row=0, column=1, padx=10)
 
     # ------------------------------------------------------------ dibujo
