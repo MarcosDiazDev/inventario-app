@@ -20,6 +20,15 @@ import database as db
 
 TIPOS = ("entrada", "salida")
 
+# Estilo de los desplegables (igual al ejemplo: cápsula blanca con borde celeste)
+ESTILO_DESPLEGABLE = dict(
+    height=40, corner_radius=20, border_width=1, border_color="#A9CBD8",
+    fg_color="white", button_color="#A9CBD8", button_hover_color="#A9CBD8",
+    text_color="#1F4254", font=("Arial", 13),
+    dropdown_font=("Arial", 13), dropdown_fg_color="white",
+    dropdown_hover_color="#CFE3EC", dropdown_text_color="#1F4254",
+)
+
 
 # ---------------------------------------------------------------------------
 # Utilidades
@@ -149,7 +158,7 @@ class MovimientosFrame(ctk.CTkFrame):
         form.grid_columnconfigure(1, weight=1)
 
         ctk.CTkLabel(form, text="Producto").grid(row=0, column=0, padx=10, pady=8, sticky="e")
-        self.cmb_producto = ctk.CTkComboBox(form, values=[""], state="readonly", width=320)
+        self.cmb_producto = ctk.CTkComboBox(form, values=[""], state="readonly", width=320, **ESTILO_DESPLEGABLE)
         self.cmb_producto.grid(row=0, column=1, padx=10, pady=8, sticky="w")
 
         ctk.CTkLabel(form, text="Tipo").grid(row=0, column=2, padx=10, pady=8, sticky="e")
@@ -180,12 +189,12 @@ class MovimientosFrame(ctk.CTkFrame):
         ctk.CTkLabel(filtros, text="Historial   Producto:").pack(side="left", padx=(0, 5))
         self.cmb_filtro_producto = ctk.CTkComboBox(
             filtros, values=["Todos"], variable=self.var_filtro_producto,
-            state="readonly", width=220, command=lambda _v: self._cargar_historial())
+            state="readonly", width=220, command=lambda _v: self._cargar_historial(), **ESTILO_DESPLEGABLE)
         self.cmb_filtro_producto.pack(side="left", padx=5)
         ctk.CTkLabel(filtros, text="Tipo:").pack(side="left", padx=(15, 5))
         ctk.CTkComboBox(
             filtros, values=["Todos", *TIPOS], variable=self.var_filtro_tipo,
-            state="readonly", width=110, command=lambda _v: self._cargar_historial()
+            state="readonly", width=110, command=lambda _v: self._cargar_historial(), **ESTILO_DESPLEGABLE
         ).pack(side="left", padx=5)
 
         self.tabla = ttk.Treeview(hist, columns=[c[0] for c in self.COLUMNAS],

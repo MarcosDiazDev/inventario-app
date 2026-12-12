@@ -97,6 +97,8 @@ def crear_tablas():
                     ADD COLUMN debe_cambiar_contrasena INTEGER NOT NULL DEFAULT 0
                 """)
 
+            poblar_datos_iniciales(conexion)
+
 
 # Funciones para agregar, buscar, editar y eliminar productos.
 def agregar_producto(nombre, categoria, precio, stock, stock_minimo):
@@ -355,6 +357,142 @@ def cambiar_contrasena(usuario_id, nueva_contrasena_hash, debe_cambiar_contrasen
             ))
 
             return cursor.rowcount > 0
+
+
+def poblar_datos_iniciales(conexion):
+    """Rellena la base de datos con datos iniciales la primera vez que se abre."""
+    total_productos = conexion.execute(
+        "SELECT COUNT(*) FROM productos"
+    ).fetchone()[0]
+    if total_productos > 0:
+        return
+
+    productos_iniciales = [
+        ("Laptop Pro 14\"", "Electrónica", 48500.0, 12, 4),
+        ("Monitor LED 24\"", "Electrónica", 11200.0, 18, 5),
+        ("Teclado Mecánico RGB", "Accesorios", 3450.0, 25, 6),
+        ("Mouse Inalámbrico", "Accesorios", 1250.0, 40, 10),
+        ("Audífonos Bluetooth", "Audio", 2800.0, 15, 5),
+        ("Bocina Portátil", "Audio", 2150.0, 4, 6),
+        ("Disco SSD 1 TB", "Almacenamiento", 4900.0, 22, 5),
+        ("Memoria USB 64 GB", "Almacenamiento", 650.0, 55, 15),
+        ("Disco Externo 2 TB", "Almacenamiento", 5600.0, 3, 5),
+        ("Router Wi-Fi 6", "Redes", 4200.0, 14, 4),
+        ("Switch Gigabit 8P", "Redes", 2950.0, 0, 3),
+        ("Cable Ethernet Cat6 5m", "Redes", 380.0, 60, 15),
+        ("Silla Ergonómica", "Oficina", 12800.0, 8, 3),
+        ("Escritorio Ejecutivo", "Oficina", 18500.0, 2, 4),
+        ("Lámpara LED Escritorio", "Oficina", 1450.0, 19, 5),
+        ("Webcam Full HD", "Accesorios", 3100.0, 0, 4),
+        ("Hub USB-C 7 en 1", "Accesorios", 2200.0, 16, 5),
+        ("Impresora Multifunción", "Electrónica", 14900.0, 6, 3),
+        ("Regleta Protectora 6T", "Oficina", 890.0, 32, 8),
+        ("Micrófono Condensador", "Audio", 4100.0, 5, 5),
+    ]
+
+    ids_productos = []
+    precios = {}
+    for nombre, categoria, precio, stock, minimo in productos_iniciales:
+        cur = conexion.execute(
+            """
+            INSERT INTO productos (nombre, categoria, precio, stock, stock_minimo)
+            VALUES (?, ?, ?, ?, ?)
+            """,
+            (nombre, categoria, precio, stock, minimo),
+        )
+        pid = cur.lastrowid
+        ids_productos.append(pid)
+        precios[pid] = precio
+
+    usuario_fila = conexion.execute(
+        "SELECT id FROM usuarios ORDER BY id LIMIT 1"
+    ).fetchone()
+    usuario_id = usuario_fila["id"] if usuario_fila is not None else None
+
+    # 20 movimientos iniciales de inventario (entradas y ajustes)
+    movimientos_base = [
+        (0, "entrada", 15, "-13 days", "Compra inicial a proveedor"),
+        (1, "entrada", 20, "-12 days", "Reposición de almacén"),
+        (2, "entrada", 30, "-11 days", "Compra a proveedor"),
+        (3, "entrada", 45, "-10 days", "Compra a proveedor"),
+        (4, "entrada", 18, "-9 days", "Reposición de almacén"),
+        (5, "salida", 2, "-8 days", "Muestra en exhibición"),
+        (6, "entrada", 25, "-7 days", "Compra a proveedor"),
+        (7, "entrada", 60, "-6 days", "Compra al por mayor"),
+        (8, "salida", 1, "-6 days", "Garantía reemplazo"),
+        (9, "entrada", 16, "-5 days", "Reposición de almacén"),
+        (10, "salida", 3, "-4 days", "Uso interno soporte"),
+        (11, "entrada", 65, "-4 days", "Compra al por mayor"),
+        (12, "entrada", 10, "-3 days", "Compra a proveedor"),
+        (13, "salida", 1, "-3 days", "Mobiliario oficina"),
+        (14, "entrada", 22, "-2 days", "Reposición de almacén"),
+        (15, "salida", 2, "-2 days", "Uso interno"),
+        (16, "entrada", 20, "-1 days", "Reposición de almacén"),
+        (17, "entrada", 8, "-1 days", "Compra a proveedor"),
+        (18, "entrada", 35, "0 days", "Reposición diaria"),
+        (19, "entrada", 7, "0 days", "Compra a proveedor"),
+    ]
+
+    for idx, tipo, cantidad, offset_dia, nota in movimientos_base:
+        conexion.execute(
+            """
+            INSERT INTO movimientos (producto_id, tipo, cantidad, fecha, usuario_id, nota)
+            VALUES (?, ?, ?, datetime('now', 'localtime', ?), ?, ?)
+            """,
+            (ids_productos[idx], tipo, cantidad, offset_dia, usuario_id, nota),
+        )
+
+    # 20 ventas distribuidas en los últimos 14 días (con detalle y salida)
+    ventas_base = [
+        ("-13 days", [(3, 2), (7, 3)]),
+        ("-12 days", [(2, 1), (11, 4)]),
+        ("-11 days", [(1, 1)]),
+        ("-10 days", [(4, 2), (14, 1)]),
+        ("-9 days", [(0, 1)]),
+        ("-8 days", [(6, 2), (16, 1)]),
+        ("-7 days", [(3, 3), (18, 2)]),
+        ("-7 days", [(9, 1)]),
+        ("-6 days", [(2, 2), (4, 1)]),
+        ("-5 days", [(12, 1)]),
+        ("-5 days", [(7, 5), (11, 2)]),
+        ("-4 days", [(1, 1), (3, 1)]),
+        ("-3 days", [(6, 1), (19, 1)]),
+        ("-3 days", [(17, 1)]),
+        ("-2 days", [(0, 1), (2, 1)]),
+        ("-2 days", [(14, 2), (18, 1)]),
+        ("-1 days", [(4, 2), (16, 2)]),
+        ("-1 days", [(9, 1), (7, 2)]),
+        ("0 days", [(1, 1), (3, 2)]),
+        ("0 days", [(2, 1), (6, 1)]),
+    ]
+
+    for offset_dia, items in ventas_base:
+        total = sum(precios[ids_productos[idx]] * cant for idx, cant in items)
+        cur_venta = conexion.execute(
+            """
+            INSERT INTO ventas (fecha, usuario_id, total)
+            VALUES (datetime('now', 'localtime', ?), ?, ?)
+            """,
+            (offset_dia, usuario_id, total),
+        )
+        venta_id = cur_venta.lastrowid
+
+        for idx, cant in items:
+            pid = ids_productos[idx]
+            conexion.execute(
+                """
+                INSERT INTO detalle_venta (venta_id, producto_id, cantidad, precio_unitario)
+                VALUES (?, ?, ?, ?)
+                """,
+                (venta_id, pid, cant, precios[pid]),
+            )
+            conexion.execute(
+                """
+                INSERT INTO movimientos (producto_id, tipo, cantidad, fecha, usuario_id, nota)
+                VALUES (?, 'salida', ?, datetime('now', 'localtime', ?), ?, ?)
+                """,
+                (pid, cant, offset_dia, usuario_id, f"Venta #{venta_id}"),
+            )
 
 
 # Datos de ejemplo para probar las pantallas.

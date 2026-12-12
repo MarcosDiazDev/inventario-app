@@ -40,8 +40,18 @@ ctk.set_appearance_mode("light")
 ctk.set_default_color_theme("blue")
 
 
+FONDO = "#CFE3EC"
+LATERAL = "#24566B"
+LATERAL_OSCURO = "#1F4A5D"
+LATERAL_HOVER = "#1B4455"
+BORDE = "#A9CBD8"
+TEXTO = "#1F4254"
+ANCHO_MENU = 210
+
+
 # (clave, texto del botón, módulo, clase, solo_admin)
 MODULOS = [
+    ("dashboard", "Dashboard", "dashboard", "DashboardFrame", True),
     ("productos", "Productos", "productos", "ProductosFrame", False),
     ("movimientos", "Movimientos", "movimientos", "MovimientosFrame", False),
     ("ventas", "Ventas", "ventas", "VentasFrame", False),  # Agregado por Marcos
@@ -80,6 +90,7 @@ class App(ctk.CTk):
         self.title("Inventario App")
         self.geometry("1100x650")
         self.minsize(900, 550)
+        self.after(100, self._maximizar)
 
         self.usuario = None
         self.pantalla = None
@@ -87,6 +98,23 @@ class App(ctk.CTk):
 
         database.crear_tablas()
         self.mostrar_login()
+
+    # -- ventana y menú -----------------------------------------------------
+
+    def _maximizar(self):
+        """Abre la app ocupando toda la pantalla."""
+        try:
+            self.state("zoomed")
+        except Exception:
+            self.attributes("-zoomed", True)
+
+    def alternar_menu(self):
+        """Muestra u oculta la barra lateral."""
+        if self.menu_visible:
+            self.panel_menu.grid_remove()
+        else:
+            self.panel_menu.grid()
+        self.menu_visible = not self.menu_visible
 
     # -- utilidades ---------------------------------------------------------
 
@@ -146,7 +174,10 @@ class App(ctk.CTk):
             return
 
         self._construir_interfaz()
-        self.mostrar("productos")
+        if self.usuario.get("rol") == "admin":
+            self.mostrar("dashboard")
+        else:
+            self.mostrar("productos")
 
     def cerrar_sesion(self):
         self.mostrar_login()
@@ -160,20 +191,45 @@ class App(ctk.CTk):
         self.grid_columnconfigure(1, weight=1)
         self.grid_rowconfigure(0, weight=1)
 
-        menu = ctk.CTkFrame(
+        self.menu_visible = True
+
+        self.panel_menu = ctk.CTkFrame(
             self,
-            width=200,
-            corner_radius=0
+            width=ANCHO_MENU,
+            corner_radius=0,
+            fg_color=LATERAL
         )
-        menu.grid(row=0, column=0, sticky="nsw")
-        menu.grid_propagate(False)
-        menu.grid_rowconfigure(10, weight=1)
+        self.panel_menu.grid(row=0, column=0, sticky="nsw")
+        self.panel_menu.grid_propagate(False)
+        self.panel_menu.grid_rowconfigure(20, weight=1)
+
+        perfil = ctk.CTkFrame(self.panel_menu, fg_color="transparent")
+        perfil.grid(row=0, column=0, padx=14, pady=(28, 24))
 
         ctk.CTkLabel(
-            menu,
-            text="Inventario",
-            font=ctk.CTkFont(size=20, weight="bold")
-        ).grid(row=0, column=0, padx=20, pady=(25, 20))
+            perfil,
+            text=self.usuario["nombre"][:1].upper(),
+            width=64,
+            height=64,
+            corner_radius=32,
+            fg_color=FONDO,
+            text_color=LATERAL_OSCURO,
+            font=ctk.CTkFont(size=26, weight="bold")
+        ).pack()
+
+        ctk.CTkLabel(
+            perfil,
+            text=self.usuario["nombre"],
+            text_color="white",
+            font=ctk.CTkFont(size=14, weight="bold")
+        ).pack(pady=(8, 0))
+
+        ctk.CTkLabel(
+            perfil,
+            text=self.usuario["rol"].capitalize(),
+            text_color=BORDE,
+            font=ctk.CTkFont(size=12)
+        ).pack()
 
         fila = 1
 
@@ -183,51 +239,82 @@ class App(ctk.CTk):
                 continue
 
             boton = ctk.CTkButton(
-                menu,
+                self.panel_menu,
                 text=texto,
                 anchor="w",
+                height=40,
+                corner_radius=20,
+                fg_color="transparent",
+                hover_color=LATERAL_HOVER,
+                text_color="white",
+                font=ctk.CTkFont(size=14),
                 command=lambda c=clave: self.mostrar(c)
             )
 
             boton.grid(
                 row=fila,
                 column=0,
-                padx=15,
-                pady=5,
+                padx=14,
+                pady=3,
                 sticky="ew"
             )
 
             self.botones[clave] = boton
             fila += 1
 
-        ctk.CTkLabel(
-            menu,
-            text=f"{self.usuario['nombre']}\n({self.usuario['rol']})"
-        ).grid(row=11, column=0, padx=15, pady=(10, 5))
-
         ctk.CTkButton(
-            menu,
+            self.panel_menu,
             text="Cerrar sesión",
-            fg_color="#7f8c8d",
-            hover_color="#626d6e",
+            anchor="w",
+            height=40,
+            corner_radius=20,
+            fg_color="transparent",
+            hover_color=LATERAL_HOVER,
+            text_color="white",
+            font=ctk.CTkFont(size=14),
             command=self.cerrar_sesion
         ).grid(
-            row=12,
+            row=21,
             column=0,
-            padx=15,
+            padx=14,
             pady=(5, 20),
-            sticky="ew"
+            sticky="sew"
         )
 
+        zona = ctk.CTkFrame(self, fg_color=FONDO, corner_radius=0)
+        zona.grid(row=0, column=1, sticky="nsew")
+        zona.grid_columnconfigure(0, weight=1)
+        zona.grid_rowconfigure(1, weight=1)
+
+        barra = ctk.CTkFrame(zona, fg_color="transparent")
+        barra.grid(row=0, column=0, sticky="ew", padx=16, pady=(12, 0))
+
+        ctk.CTkButton(
+            barra,
+            text="≡",
+            width=40,
+            height=34,
+            corner_radius=17,
+            font=ctk.CTkFont(size=18, weight="bold"),
+            fg_color="white",
+            hover_color=FONDO,
+            text_color=TEXTO,
+            border_width=1,
+            border_color=BORDE,
+            command=self.alternar_menu
+        ).pack(side="left")
+
         self.contenedor = ctk.CTkFrame(
-            self,
+            zona,
             fg_color="transparent"
         )
 
         self.contenedor.grid(
-            row=0,
-            column=1,
-            sticky="nsew"
+            row=1,
+            column=0,
+            sticky="nsew",
+            padx=20,
+            pady=(12, 20)
         )
 
         self.contenedor.grid_columnconfigure(0, weight=1)
@@ -290,9 +377,10 @@ class App(ctk.CTk):
         )
 
         for k, b in self.botones.items():
-            b.configure(
-                fg_color="#1f538d" if k == clave else "#3a7ebf"
-            )
+            if k == clave:
+                b.configure(fg_color=FONDO, text_color=LATERAL_OSCURO)
+            else:
+                b.configure(fg_color="transparent", text_color="white")
 
 
 if __name__ == "__main__":

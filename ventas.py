@@ -101,9 +101,11 @@ class VentasFrame(ctk.CTkFrame):
         ctk.CTkLabel(izq, text="Producto", font=fuente(13, True), text_color=TEXTO_SUAVE).pack(
             anchor="w", pady=(10, 0))
         self.combo = ctk.CTkComboBox(
-            izq, values=[""], state="readonly", height=38, corner_radius=12,
-            border_color=BORDE, fg_color="white", button_color=BORDE,
-            button_hover_color=BORDE, text_color=TEXTO, command=self.al_elegir,
+            izq, values=[""], state="readonly", height=40, corner_radius=20,
+            border_width=1, border_color=BORDE, fg_color="white", button_color=BORDE,
+            button_hover_color=BORDE, text_color=TEXTO, font=fuente(13),
+            dropdown_font=fuente(13), dropdown_fg_color="white",
+            dropdown_hover_color=FONDO, dropdown_text_color=TEXTO, command=self.al_elegir,
         )
         self.combo.pack(fill="x", pady=(4, 0))
         self.lbl_info = ctk.CTkLabel(izq, text="", font=fuente(13), text_color=TEXTO_SUAVE)

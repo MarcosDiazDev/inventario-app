@@ -129,11 +129,18 @@ def crear_boton_secundario(parent, texto, comando):
 
 
 def crear_menu(parent, valores, comando=None, ancho=200):
-    return ctk.CTkOptionMenu(
-        parent, values=valores, command=comando, width=ancho, height=38,
-        corner_radius=12, fg_color="white", button_color=BORDE,
-        button_hover_color=BORDE, text_color=TEXTO,
+    # Mismo desplegable del ejemplo: cápsula blanca, borde celeste y lista blanca.
+    menu = ctk.CTkComboBox(
+        parent, values=valores, command=comando, width=ancho, height=40,
+        corner_radius=20, border_width=1, border_color=BORDE, fg_color="white",
+        button_color=BORDE, button_hover_color=BORDE, text_color=TEXTO,
+        font=fuente(13), dropdown_font=fuente(13), dropdown_fg_color="white",
+        dropdown_hover_color=FONDO, dropdown_text_color=TEXTO, state="readonly",
     )
+    # El ComboBox empieza vacío, así que se deja elegida la primera opción.
+    if valores:
+        menu.set(valores[0])
+    return menu
 
 
 class ProductosFrame(ctk.CTkFrame):
@@ -388,9 +395,11 @@ class ProductosFrame(ctk.CTkFrame):
         caja_categoria.grid(row=1, column=1, sticky="ew", padx=20, pady=(8, 0))
         ctk.CTkLabel(caja_categoria, text="Categoría", font=fuente(13, True), text_color=TEXTO_SUAVE).pack(anchor="w")
         self.menu_categoria = ctk.CTkComboBox(
-            caja_categoria, values=listar_categorias(), height=38, corner_radius=12,
-            border_color=BORDE, fg_color="white", button_color=BORDE,
-            button_hover_color=BORDE, text_color=TEXTO,
+            caja_categoria, values=listar_categorias(), height=40, corner_radius=20,
+            border_width=1, border_color=BORDE, fg_color="white", button_color=BORDE,
+            button_hover_color=BORDE, text_color=TEXTO, font=fuente(13),
+            dropdown_font=fuente(13), dropdown_fg_color="white",
+            dropdown_hover_color=FONDO, dropdown_text_color=TEXTO,
         )
         self.menu_categoria.pack(fill="x", pady=(4, 0))
         if editando:

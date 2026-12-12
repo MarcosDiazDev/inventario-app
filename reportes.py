@@ -162,11 +162,18 @@ def crear_boton_secundario(parent, texto, comando):
 
 
 def crear_menu(parent, valores, comando=None, ancho=200):
-    return ctk.CTkOptionMenu(
-        parent, values=valores, command=comando, width=ancho, height=38,
-        corner_radius=12, fg_color="white", button_color=BORDE,
-        button_hover_color=BORDE, text_color=TEXTO,
+    # Mismo desplegable del ejemplo: cápsula blanca, borde celeste y lista blanca.
+    menu = ctk.CTkComboBox(
+        parent, values=valores, command=comando, width=ancho, height=40,
+        corner_radius=20, border_width=1, border_color=BORDE, fg_color="white",
+        button_color=BORDE, button_hover_color=BORDE, text_color=TEXTO,
+        font=fuente(13), dropdown_font=fuente(13), dropdown_fg_color="white",
+        dropdown_hover_color=FONDO, dropdown_text_color=TEXTO, state="readonly",
     )
+    # El ComboBox empieza vacío, así que se deja elegida la primera opción.
+    if valores:
+        menu.set(valores[0])
+    return menu
 
 
 def mostrar_error_archivo(error):
@@ -180,41 +187,6 @@ def mostrar_error_archivo(error):
         )
     else:
         messagebox.showerror("No se pudo guardar", f"Ocurrió un error al guardar el archivo:\n{error}")
-
-
-def dibujar_barras(canvas, titulo, datos, vacio, nota=None):
-    # datos: lista de (etiqueta, valor, color, texto_sobre_la_barra)
-    canvas.delete("all")
-    ancho = canvas.winfo_width()
-    alto = canvas.winfo_height()
-    if ancho < 100:
-        ancho = 400
-    if alto < 100:
-        alto = 240
-    centro = ancho / 2
-
-    canvas.create_text(centro, 16, text=titulo, fill=TEXTO, font=("Arial", 11, "bold"))
-
-    if not datos:
-        canvas.create_text(centro, alto / 2, text=vacio, fill=TEXTO_SUAVE, font=("Arial", 11))
-        return
-
-    base = alto - 38
-    alto_max = base - 45
-    mayor = max(d[1] for d in datos) or 1
-    espacio = (ancho - 40) / len(datos)
-    ancho_barra = max(10, min(60, espacio - 14))
-
-    for i, (etiqueta, valor, color, texto) in enumerate(datos):
-        x0 = 20 + i * espacio + (espacio - ancho_barra) / 2
-        x1 = x0 + ancho_barra
-        altura = valor / mayor * alto_max
-        canvas.create_rectangle(x0, base - altura, x1, base, fill=color, outline="")
-        canvas.create_text((x0 + x1) / 2, base - altura - 9, text=texto, fill=TEXTO, font=("Arial", 9))
-        canvas.create_text((x0 + x1) / 2, base + 14, text=str(etiqueta)[:10], fill=TEXTO, font=("Arial", 9))
-
-    if nota:
-        canvas.create_text(centro, alto - 9, text=nota, fill=TEXTO_SUAVE, font=("Arial", 9))
 
 
 # ---------------------------------------------------------------- pantalla
@@ -241,137 +213,12 @@ class ReportesFrame(ctk.CTkFrame):
         ).pack(anchor="w")
         crear_boton_secundario(encabezado, "Actualizar", self.actualizar).pack(side="right", padx=20)
 
-        # Pestañas
-        self.pestanas = ctk.CTkTabview(
-            vista, fg_color=PANEL, corner_radius=14,
-            segmented_button_fg_color=BORDE,
-            segmented_button_selected_color="white",
-            segmented_button_selected_hover_color="white",
-            segmented_button_unselected_color=BORDE,
-            segmented_button_unselected_hover_color=FONDO,
-            text_color=TEXTO,
-        )
-        self.pestanas.pack(fill="both", expand=True)
-        self.construir_dashboard(self.pestanas.add("Dashboard"))
-        self.construir_reportes(self.pestanas.add("Reportes"))
+        self.construir_reportes(vista)
 
         # Se refresca solo cada vez que la pantalla se muestra.
         self.bind("<Map>", lambda evento: self.actualizar())
         self.actualizar()
 
-    # ------------------------------------------------------------ dashboard
-    def construir_dashboard(self, tab):
-        tarjetas = ctk.CTkFrame(tab, fg_color="transparent")
-        tarjetas.pack(fill="x", pady=(8, 12))
-        for i in range(3):
-            tarjetas.grid_columnconfigure(i, weight=1, uniform="tarjeta")
-
-        self.lbl_total = self.crear_tarjeta(tarjetas, 0, 0, "Total de productos", "#DFF1EA")
-        self.lbl_stock = self.crear_tarjeta(tarjetas, 0, 1, "En stock", "#DFF1EA")
-        self.lbl_bajo = self.crear_tarjeta(tarjetas, 0, 2, "Stock bajo", "#FDECD8")
-        self.lbl_agotado = self.crear_tarjeta(tarjetas, 1, 0, "Agotados", "#F9DCD3")
-        self.lbl_valor = self.crear_tarjeta(tarjetas, 1, 1, "Valor del inventario", "#E3EEF3")
-        self.lbl_movs = self.crear_tarjeta(tarjetas, 1, 2, "Movimientos registrados", "#E3EEF3")
-        # Agregado por marcos: tres tarjetas de ventas
-        self.lbl_ingresos = self.crear_tarjeta(tarjetas, 2, 0, "Ingresos por ventas", "#DFF1EA")
-        self.lbl_ventas = self.crear_tarjeta(tarjetas, 2, 1, "Ventas realizadas", "#E3EEF3")
-        self.lbl_ticket = self.crear_tarjeta(tarjetas, 2, 2, "Venta promedio", "#E3EEF3")
-
-        graficos = ctk.CTkFrame(tab, fg_color="transparent")
-        graficos.pack(fill="both", expand=True)
-        graficos.grid_columnconfigure(0, weight=1, uniform="grafico")
-        graficos.grid_columnconfigure(1, weight=1, uniform="grafico")
-        graficos.grid_rowconfigure(0, weight=1)
-
-        self.canvas_stock = tk.Canvas(
-            graficos, height=170, bg="white", highlightthickness=1, highlightbackground=BORDE  # Modificado por marcos (antes height=240)
-        )
-        self.canvas_stock.grid(row=0, column=0, sticky="nsew", padx=(0, 7))
-        self.canvas_categoria = tk.Canvas(
-            graficos, height=170, bg="white", highlightthickness=1, highlightbackground=BORDE  # Modificado por marcos (antes height=240)
-        )
-        self.canvas_categoria.grid(row=0, column=1, sticky="nsew", padx=(7, 0))
-
-        self.canvas_stock.bind("<Configure>", lambda evento: self.dibujar_graficos())
-        self.canvas_categoria.bind("<Configure>", lambda evento: self.dibujar_graficos())
-
-    def crear_tarjeta(self, parent, fila, columna, titulo, color_icono):
-        tarjeta = ctk.CTkFrame(parent, fg_color=PANEL, border_width=1, border_color=BORDE, corner_radius=14)
-        separacion = 0 if columna == 0 else 14
-        espacio_abajo = 12 if fila < 2 else 0  # Modificado por marcos (antes: fila == 0, porque ahora hay 3 filas)
-        tarjeta.grid(row=fila, column=columna, sticky="ew", padx=(separacion, 0), pady=(0, espacio_abajo))
-        icono = ctk.CTkFrame(tarjeta, width=40, height=40, fg_color=color_icono, corner_radius=10)
-        icono.grid(row=0, column=0, rowspan=2, padx=(16, 12), pady=12)
-        numero = ctk.CTkLabel(tarjeta, text="0", font=fuente(22, True), text_color=TEXTO)
-        numero.grid(row=0, column=1, sticky="w")
-        ctk.CTkLabel(tarjeta, text=titulo, font=fuente(13), text_color=TEXTO_SUAVE).grid(
-            row=1, column=1, sticky="w", pady=(0, 8)
-        )
-        return numero
-
-    def actualizar_dashboard(self):
-        productos = obtener_productos()
-        movimientos = obtener_movimientos()
-        ventas = obtener_ventas()  # Agregado por marcos
-
-        en_stock = 0
-        bajo = 0
-        agotado = 0
-        valor = 0
-        por_categoria = {}
-        for p in productos:
-            estado = calcular_estado(p["stock"], p["stock_minimo"])
-            if estado == "En stock":
-                en_stock += 1
-            elif estado == "Stock bajo":
-                bajo += 1
-            else:
-                agotado += 1
-            valor_producto = p["precio"] * p["stock"]
-            valor += valor_producto
-            por_categoria[p["categoria"]] = por_categoria.get(p["categoria"], 0) + valor_producto
-
-        self.lbl_total.configure(text=str(len(productos)))
-        self.lbl_stock.configure(text=str(en_stock))
-        self.lbl_bajo.configure(text=str(bajo))
-        self.lbl_agotado.configure(text=str(agotado))
-        self.lbl_valor.configure(text=f"{MONEDA}{valor:,.2f}")
-        self.lbl_movs.configure(text=str(len(movimientos)))
-        # Agregado por marcos: números de las tarjetas de ventas
-        ingresos = sum(v["total"] for v in ventas)
-        self.lbl_ingresos.configure(text=f"{MONEDA}{ingresos:,.2f}")
-        self.lbl_ventas.configure(text=str(len(ventas)))
-        promedio = ingresos / len(ventas) if ventas else 0
-        self.lbl_ticket.configure(text=f"{MONEDA}{promedio:,.2f}")
-
-        # Gráfico 1: productos con menos stock
-        menores = sorted(productos, key=lambda p: p["stock"])[:MAX_BARRAS]
-        self.datos_stock = [
-            (p["nombre"], p["stock"], color_estado(calcular_estado(p["stock"], p["stock_minimo"])), str(p["stock"]))
-            for p in menores
-        ]
-        if len(productos) > MAX_BARRAS:
-            self.titulo_stock = f"Los {MAX_BARRAS} productos con menos stock (de {len(productos)})"
-        else:
-            self.titulo_stock = "Productos con menos stock"
-
-        # Gráfico 2: valor del inventario por categoría
-        categorias = sorted(por_categoria.items(), key=lambda par: par[1], reverse=True)[:MAX_BARRAS]
-        self.datos_categoria = [(cat, val, LATERAL, f"{val:,.0f}") for cat, val in categorias]
-
-        self.dibujar_graficos()
-
-    def dibujar_graficos(self):
-        dibujar_barras(
-            self.canvas_stock, self.titulo_stock, self.datos_stock,
-            "No hay productos registrados", "Naranja = stock bajo, rojo = agotado",
-        )
-        dibujar_barras(
-            self.canvas_categoria, f"Valor del inventario por categoría ({MONEDA})",
-            self.datos_categoria, "No hay productos registrados",
-        )
-
-    # ------------------------------------------------------------ reportes
     def construir_reportes(self, tab):
         barra = ctk.CTkFrame(tab, fg_color="transparent")
         barra.pack(fill="x", pady=(8, 4))
@@ -547,7 +394,6 @@ class ReportesFrame(ctk.CTkFrame):
     def actualizar(self):
         # Vuelve a leer la base de datos.
         self.configurar_filtro()
-        self.actualizar_dashboard()
         self.mostrar_reporte()
 
     # ------------------------------------------------------------ exportar

@@ -2,6 +2,7 @@
 import hashlib
 # Agregado por marcos
 
+import tkinter as tk
 from tkinter import ttk, messagebox
 import secrets
 import string
@@ -26,85 +27,231 @@ def crear_administrador_inicial():
         database.crear_usuario("empleado", hashear("Empleado123"), "empleado")
 
 
-class LoginFrame(ctk.CTkFrame): 
+class LoginFrame(ctk.CTkFrame):
 
     def __init__(self, parent, on_login):
-        super().__init__(parent)
+        super().__init__(parent, fg_color="#FFFFFF", corner_radius=0)
 
         crear_administrador_inicial()
 
         self.on_login = on_login
 
-        # Configuración de la pantalla
-        self.configure(fg_color="#F2F4F7")
+        self.grid_rowconfigure(0, weight=1)
+        self.grid_columnconfigure(0, weight=11, uniform="login_cols")
+        self.grid_columnconfigure(1, weight=9, uniform="login_cols")
 
-        # Título
-        self.titulo = ctk.CTkLabel(
+        # Panel izquierdo (azul con líneas geométricas y bienvenida)
+        self.panel_izquierdo = tk.Canvas(
             self,
-            text="INVENTARIO APP",
-            font=("Arial", 28, "bold"),
-            text_color="#1F2937"
+            bg="#2B36D6",
+            highlightthickness=0,
+            bd=0
         )
-        self.titulo.pack(pady=(50, 10))
+        self.panel_izquierdo.grid(row=0, column=0, sticky="nsew")
+        self.panel_izquierdo.bind("<Configure>", self._dibujar_panel_izquierdo)
 
-        # Subtítulo
-        self.subtitulo = ctk.CTkLabel(
-            self,
-            text="Inicia sesión para continuar",
-            font=("Arial", 14),
-            text_color="#6B7280"
+        # Panel derecho (formulario sobre fondo blanco)
+        panel_derecho = ctk.CTkFrame(self, fg_color="#FFFFFF", corner_radius=0)
+        panel_derecho.grid(row=0, column=1, sticky="nsew")
+
+        form_box = ctk.CTkFrame(panel_derecho, fg_color="transparent", width=330)
+        form_box.place(relx=0.5, rely=0.5, anchor="center")
+
+        ctk.CTkLabel(
+            form_box,
+            text="Inventario App",
+            font=ctk.CTkFont(size=18, weight="bold"),
+            text_color="#111827",
+            anchor="w"
+        ).pack(fill="x", pady=(0, 32))
+
+        ctk.CTkLabel(
+            form_box,
+            text="¡Bienvenido de nuevo!",
+            font=ctk.CTkFont(size=26, weight="bold"),
+            text_color="#111827",
+            anchor="w"
+        ).pack(fill="x", pady=(0, 6))
+
+        ctk.CTkLabel(
+            form_box,
+            text="Ingresa tus credenciales para acceder al sistema.",
+            font=ctk.CTkFont(size=12),
+            text_color="#6B7280",
+            anchor="w"
+        ).pack(fill="x", pady=(0, 26))
+
+        campo_usuario, self.usuario = self._crear_campo_linea(
+            form_box,
+            "Nombre de usuario"
         )
-        self.subtitulo.pack(pady=10)
+        campo_usuario.pack(fill="x", pady=(0, 14))
 
-        # Campo de usuario
-        self.usuario = ctk.CTkEntry(
-            self,
-            placeholder_text="Nombre de usuario",
-            width=300,
-            height=40
+        campo_contrasena, self.contrasena = self._crear_campo_linea(
+            form_box,
+            "Contraseña",
+            show="*"
         )
-        self.usuario.pack(pady=15)
+        campo_contrasena.pack(fill="x", pady=(0, 22))
 
-        # Campo de contraseña
-        self.contrasena = ctk.CTkEntry(
-            self,
-            placeholder_text="Contraseña",
-            show="*",
-            width=300,
-            height=40
-        )
-        self.contrasena.pack(pady=(15, 0))
+        self.usuario.bind("<Return>", lambda _e: self.contrasena.focus_set())
+        self.contrasena.bind("<Return>", lambda _e: self.iniciar_sesion())
 
-# Agregado por Argelis Ramirez
-        self.boton_olvidar = ctk.CTkButton(
-    self,
-    text="¿Olvidaste tu contraseña?",
-    command=self.olvidar_contrasena,
-    fg_color="transparent",
-    text_color="#24566B",
-    hover_color="#E2E8F0",
-    font=("Arial", 12, "underline"),
-    height=20
-)
-        self.boton_olvidar.pack(pady=(0, 0))
-
-        # Botón de iniciar sesión
         self.boton_login = ctk.CTkButton(
-            self,
+            form_box,
             text="Iniciar sesión",
-            width=300,
-            height=40,
+            width=330,
+            height=44,
+            corner_radius=8,
+            fg_color="#18181B",
+            hover_color="#27272A",
+            text_color="#FFFFFF",
+            font=ctk.CTkFont(size=13, weight="bold"),
             command=self.iniciar_sesion
         )
-        self.boton_login.pack(pady=20)
+        self.boton_login.pack(fill="x")
 
-        # Mensaje de respuesta
-        self.mensaje = ctk.CTkLabel(
-            self,
-            text="",
-            text_color="red"
+        fila_olvidar = ctk.CTkFrame(form_box, fg_color="transparent")
+        fila_olvidar.pack(pady=(18, 0))
+
+        ctk.CTkLabel(
+            fila_olvidar,
+            text="¿Olvidaste tu contraseña?",
+            text_color="#6B7280",
+            font=ctk.CTkFont(size=12)
+        ).pack(side="left", padx=(0, 4))
+
+        # Agregado por Argelis Ramirez
+        self.boton_olvidar = ctk.CTkButton(
+            fila_olvidar,
+            text="Haz clic aquí",
+            command=self.olvidar_contrasena,
+            fg_color="transparent",
+            hover_color="#F3F4F6",
+            text_color="#111827",
+            font=ctk.CTkFont(size=12, weight="bold", underline=True),
+            width=0,
+            height=24
         )
-        self.mensaje.pack(pady=10)
+        self.boton_olvidar.pack(side="left")
+
+    def _crear_campo_linea(self, parent, placeholder, show=None):
+        """Crea un campo de texto minimalista con línea inferior."""
+        contenedor = ctk.CTkFrame(parent, fg_color="transparent", corner_radius=0)
+
+        entry = ctk.CTkEntry(
+            contenedor,
+            placeholder_text=placeholder,
+            show=show or "",
+            border_width=0,
+            corner_radius=0,
+            fg_color="transparent",
+            text_color="#111827",
+            placeholder_text_color="#9CA3AF",
+            font=ctk.CTkFont(size=13),
+            width=330,
+            height=38
+        )
+        entry.pack(fill="x", padx=4)
+
+        linea = ctk.CTkFrame(
+            contenedor,
+            height=2,
+            corner_radius=0,
+            fg_color="#E5E7EB"
+        )
+        linea.pack(fill="x")
+
+        entry.bind(
+            "<FocusIn>",
+            lambda _e: (
+                contenedor.configure(fg_color="#F8FAFC"),
+                linea.configure(fg_color="#111827")
+            )
+        )
+        entry.bind(
+            "<FocusOut>",
+            lambda _e: (
+                contenedor.configure(fg_color="transparent"),
+                linea.configure(fg_color="#E5E7EB")
+            )
+        )
+
+        return contenedor, entry
+
+    def _dibujar_panel_izquierdo(self, event):
+        """Dibuja el fondo geométrico, icono, bienvenida y pie de página."""
+        canvas = self.panel_izquierdo
+        canvas.delete("all")
+
+        w = max(event.width, 320)
+        h = max(event.height, 400)
+
+        # Arcos decorativos sutiles en el fondo
+        for i in range(4):
+            offset = i * 85
+            canvas.create_oval(
+                -w * 0.45 + offset,
+                h * 0.12 + offset * 0.45,
+                w * 0.95 + offset,
+                h * 1.45 + offset * 0.45,
+                outline="#3E49E3",
+                width=2
+            )
+
+        margen_x = max(56, int(w * 0.13))
+        top_y = max(72, int(h * 0.14))
+
+        # Icono tipo asterisco blanco
+        cx, cy = margen_x + 22, top_y
+        radio = 22
+        diag = 15
+        for x1, y1, x2, y2 in [
+            (cx, cy - radio, cx, cy + radio),
+            (cx - radio, cy, cx + radio, cy),
+            (cx - diag, cy - diag, cx + diag, cy + diag),
+            (cx - diag, cy + diag, cx + diag, cy - diag),
+        ]:
+            canvas.create_line(
+                x1, y1, x2, y2,
+                fill="#FFFFFF",
+                width=6,
+                capstyle="round"
+            )
+
+        # Título principal
+        canvas.create_text(
+            margen_x,
+            top_y + 78,
+            text="¡Hola,\nInventario App! 👋",
+            fill="#FFFFFF",
+            font=("Segoe UI", 34, "bold"),
+            anchor="nw"
+        )
+
+        # Descripción
+        canvas.create_text(
+            margen_x,
+            top_y + 210,
+            text=(
+                "Gestiona tus productos, movimientos y ventas de forma\n"
+                "rápida, clara y organizada desde un solo lugar."
+            ),
+            fill="#DCE3FF",
+            font=("Segoe UI", 13),
+            anchor="nw",
+            width=max(240, w - margen_x * 2)
+        )
+
+        # Pie de página
+        canvas.create_text(
+            margen_x,
+            h - 42,
+            text="© 2026 Inventario App. Todos los derechos reservados.",
+            fill="#A5B4FC",
+            font=("Segoe UI", 11),
+            anchor="sw"
+        )
 
         # Agregado por Argelis Ramirez:
 # Informa al empleado cómo recuperar su contraseña.
@@ -121,24 +268,27 @@ class LoginFrame(ctk.CTkFrame):
         contrasena = self.contrasena.get()
 
         if not nombre or not contrasena:
-            self.mensaje.configure(
-                text="Completa todos los campos."
+            messagebox.showwarning(
+                "Campos incompletos",
+                "Completa todos los campos."
             )
             return
 
         usuario = database.obtener_usuario(nombre)
 
         if usuario is None:
-            self.mensaje.configure(
-                text="Usuario o contraseña incorrectos."
+            messagebox.showerror(
+                "Error de inicio de sesión",
+                "Usuario o contraseña incorrectos."
             )
             return
 
         contrasena_hash = hashear(contrasena)
 
         if contrasena_hash != usuario["contrasena_hash"]:
-            self.mensaje.configure(
-                text="Usuario o contraseña incorrectos."
+            messagebox.showerror(
+                "Error de inicio de sesión",
+                "Usuario o contraseña incorrectos."
             )
             return
 
@@ -150,11 +300,6 @@ class LoginFrame(ctk.CTkFrame):
             "rol": usuario["rol"],
             "debe_cambiar_contrasena": usuario["debe_cambiar_contrasena"]
         }
-
-        self.mensaje.configure(
-            text="Inicio de sesión exitoso.",
-            text_color="green"
-        )
 
         self.on_login(datos_usuario)
 
